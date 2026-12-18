@@ -1,4 +1,6 @@
 #include <Geode/Geode.hpp>
+#include <algorithm>
+#include <sstream>
 #include <Geode/modify/BoomScrollLayer.hpp>
 #include <Geode/modify/LevelTools.hpp>
 #include <Geode/modify/LocalLevelManager.hpp>
@@ -103,7 +105,7 @@ class $modify(Explorers_LevelTools, LevelTools) {
         level->m_creatorName = "MathisCreator";
         level->m_levelType = GJLevelType::Main;
         level->m_difficulty = GJDifficulty::Demon;
-        level->m_demon = 3;
+        level->m_demon = 1;
         level->m_stars = 10;
         level->m_coins = 3;
         level->m_levelLength = 5;
@@ -126,7 +128,7 @@ class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
         CCArray* pages, int unknown1, bool unknown2, CCArray* levels,
         DynamicScrollDelegate* delegate
     ) {
-        if (delegate && levels && typeinfo_cast<LevelSelectLayer*>(delegate)) {
+        if (delegate && levels && exact_cast<LevelSelectLayer*>(delegate)) {
             auto listPath = Mod::get()->getConfigDir() / "levels" / "_list.txt";
             (void)file::createDirectoryAll(listPath.parent_path());
 
