@@ -53,42 +53,6 @@ public:
 
 ExplorersDownloadDelegate g_downloadDelegate;
 
-std::vector<int> parseListingIDs(const std::string& value) {
-    std::vector<int> ids;
-    std::stringstream stream(value);
-    std::string token;
-    while (std::getline(stream, token, ',')) {
-        auto colon = token.find(':');
-        try {
-            if (colon == std::string::npos) {
-                if (!token.empty()) ids.push_back(std::stoi(token));
-            }
-            else {
-                int first = std::stoi(token.substr(0, colon));
-                int last = std::stoi(token.substr(colon + 1));
-                int step = first <= last ? 1 : -1;
-                for (int id = first; ; id += step) {
-                    ids.push_back(id);
-                    if (id == last) break;
-                }
-            }
-        }
-        catch (...) {
-            log::warn("Ignoring invalid main-level list entry '{}'.", token);
-        }
-    }
-    return ids;
-}
-
-std::string createListingIDs(const std::vector<int>& ids) {
-    std::string result;
-    for (size_t i = 0; i < ids.size(); ++i) {
-        if (i) result += ",";
-        result += std::to_string(ids[i]);
-    }
-    return result;
-}
-
 void ensureResourcePaths() {
     CCFileUtils::get()->addPriorityPath(Mod::get()->getConfigDir().string().c_str());
     CCFileUtils::get()->addPriorityPath(Mod::get()->getSaveDir().string().c_str());
@@ -129,32 +93,34 @@ class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
         DynamicScrollDelegate* delegate
     ) {
         if (delegate && levels && exact_cast<LevelSelectLayer*>(delegate)) {
-            auto listPath = Mod::get()->getConfigDir() / "levels" / "_list.txt";
-            (void)file::createDirectoryAll(listPath.parent_path());
-
-            auto current = file::readString(listPath).unwrapOr("");
-            auto ids = parseListingIDs(current);
-            if (ids.empty()) {
-                for (int i = 0; i < levels->count(); ++i) {
-                    if (auto* level = typeinfo_cast<GJGameLevel*>(levels->objectAtIndex(i))) {
-                        ids.push_back(level->m_levelID);
-                    }
-                }
-            }
-            if (std::find(ids.begin(), ids.end(), kExplorersID) == ids.end()) {
-                ids.push_back(kExplorersID);
-            }
-
-            auto updated = createListingIDs(ids);
-            if (updated != current) {
-                if (auto err = file::writeString(listPath, updated).err()) {
-                    log::error("Could not update main-level list: {}", *err);
+            bool alreadyPresent = false;
+            for (int i = 0; i < levels->count(); ++i) {
+                auto* level = typeinfo_cast<GJGameLevel*>(levels->objectAtIndex(i));
+                if (level && level->m_levelID == kExplorersID) {
+                    alreadyPresent = true;
+                    break;
                 }
             }
 
-            levels->removeAllObjects();
-            for (auto id : ids) {
-                levels->addObject(GameLevelManager::get()->getMainLevel(id, 0));
+            // Keep every stock entry (including Tower and Coming Soon) untouched.
+            // getMainLevel() treats its argument as a built-in main-level index,
+            // so passing an online ID there can resolve to a stock level instead.
+            if (!alreadyPresent) {
+                if (auto* explorers = LevelTools::getLevel(kExplorersID, true)) {
+                    explorers->m_levelID = kExplorersID;
+                    explorers->m_levelName = kExplorersName;
+                    explorers->m_creatorName = "MathisCreator";
+                    explorers->m_levelType = GJLevelType::Main;
+                    explorers->m_difficulty = GJDifficulty::Demon;
+                    explorers->m_demon = 1;
+                    explorers->m_stars = 10;
+                    explorers->m_coins = 3;
+                    explorers->m_levelLength = 5;
+                    levels->addObject(explorers);
+                }
+                else {
+                    log::error("Could not create Explorers main-level entry.");
+                }
             }
         }
         return BoomScrollLayer::create(pages, unknown1, unknown2, levels, delegate);
