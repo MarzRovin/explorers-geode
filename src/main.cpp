@@ -134,7 +134,7 @@ class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
                 }
             }
 
-            if (foundTower && insertAt <= pageCopy->count()) {
+            if (foundTower && pageCopy->count() == levelCopy->count() && insertAt <= pageCopy->count()) {
                 auto* explorers = LevelTools::getLevel(kExplorersID, true);
                 if (explorers) {
                     explorers->m_levelID = kExplorersID;
@@ -154,7 +154,7 @@ class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
                 }
             }
             else {
-                log::warn("Could not safely locate the Tower/page insertion point; leaving stock pages unchanged.");
+                log::warn("Could not safely align the Tower insertion point with the page list; leaving stock pages unchanged.");
             }
 
             return BoomScrollLayer::create(pageCopy, unknown1, unknown2, levelCopy, delegate);
