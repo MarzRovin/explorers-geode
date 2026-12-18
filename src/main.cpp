@@ -37,68 +37,97 @@ void cacheLevel(GJGameLevel* level) {
 }
 
 bool g_downloadInProgress = false;
-CCLayer* g_downloadOverlay = nullptr;
+LoadingCircle* g_downloadLoading = nullptr;
+CCLabelBMFont* g_downloadStatus = nullptr;
 
-void showDownloadBar() {
-    if (g_downloadOverlay) return;
+void showDownloadStatus() {
+    if (g_downloadLoading) return;
     auto* scene = CCDirector::sharedDirector()->getRunningScene();
     if (!scene) return;
 
+    // Geometry Dash's native spinner, accompanied by an explicit status.
+    g_downloadLoading = LoadingCircle::create();
+    if (g_downloadLoading) {
+        g_downloadLoading->setParentLayer(scene);
+        g_downloadLoading->show();
+    }
+
     auto size = CCDirector::sharedDirector()->getWinSize();
-    auto* overlay = CCLayer::create();
-    auto* panel = CCLayerColor::create(ccc4(0, 0, 0, 220), 300.f, 92.f);
-    panel->setPosition({(size.width - 300.f) / 2.f, (size.height - 92.f) / 2.f});
-    overlay->addChild(panel);
-
-    auto* title = CCLabelBMFont::create("Downloading Explorers...", "bigFont.fnt");
-    title->setScale(0.55f);
-    title->setPosition({size.width / 2.f, size.height / 2.f + 18.f});
-    overlay->addChild(title);
-
-    auto* track = CCLayerColor::create(ccc4(55, 55, 70, 255), 250.f, 12.f);
-    track->setPosition({(size.width - 250.f) / 2.f, size.height / 2.f - 20.f});
-    overlay->addChild(track);
-
-    // Indeterminate activity segment: GD's download delegate exposes completion
-    // and failure callbacks, but no byte/percentage progress.
-    auto* segment = CCLayerColor::create(ccc4(65, 190, 255, 255), 62.f, 12.f);
-    segment->setAnchorPoint({0.f, 0.5f});
-    segment->setPosition({0.f, 6.f});
-    track->addChild(segment);
-    auto* sweep = CCSequence::create(
-        CCMoveTo::create(0.85f, {188.f, 6.f}),
-        CCMoveTo::create(0.85f, {0.f, 6.f}),
-        nullptr
-    );
-    segment->runAction(CCRepeatForever::create(sweep));
-
-    scene->addChild(overlay, 9999);
-    g_downloadOverlay = overlay;
+    g_downloadStatus = CCLabelBMFont::create("Downloading Explorers...", "bigFont.fnt");
+    if (g_downloadStatus) {
+        g_downloadStatus->setScale(0.5f);
+        g_downloadStatus->setPosition({size.width / 2.f, size.height / 2.f - 42.f});
+        scene->addChild(g_downloadStatus, 10000);
+    }
 }
 
-void hideDownloadBar() {
-    if (g_downloadOverlay) {
-        g_downloadOverlay->removeFromParentAndCleanup(true);
-        g_downloadOverlay = nullptr;
+void hideDownloadStatus() {
+    if (g_downloadLoading) {
+        g_downloadLoading->fadeAndRemove();
+        g_downloadLoading = nullptr;
     }
+    if (g_downloadStatus) {
+        g_downloadStatus->removeFromParentAndCleanup(true);
+        g_downloadStatus = nullptr;
+    }
+}
+
+bool registerDownloadedLevel(GJGameLevel* level) {
+    if (!level || level->m_levelID != kExplorersID || level->m_levelString.empty()) {
+        log::error("Cannot register Explorers: download callback returned no usable level data.");
+        return false;
+    }
+
+    auto* manager = GameLevelManager::get();
+    if (!manager) {
+        log::error("Cannot register Explorers: GameLevelManager is unavailable.");
+        return false;
+    }
+
+    if (!manager->m_onlineLevels) {
+        manager->m_onlineLevels = CCDictionary::create();
+    }
+    if (!manager->m_onlineLevels) {
+        log::error("Cannot register Explorers: online-level dictionary could not be created.");
+        return false;
+    }
+
+    level->m_levelNotDownloaded = false;
+    manager->m_onlineLevels->setObject(level, kExplorersID);
+    cacheLevel(level);
+
+    auto* registered = typeinfo_cast<GJGameLevel*>(
+        manager->m_onlineLevels->objectForKey(kExplorersID)
+    );
+    const bool success = registered == level && !registered->m_levelString.empty();
+    if (success) {
+        log::info("Registered canonical Explorers object with GD ({} bytes of level data).",
+            registered->m_levelString.size());
+    }
+    return success;
 }
 
 class ExplorersDownloadDelegate final : public LevelDownloadDelegate {
 public:
     void levelDownloadFinished(GJGameLevel* level) override {
         if (level && level->m_levelID == kExplorersID) {
-            cacheLevel(level);
+            const bool registered = registerDownloadedLevel(level);
             g_downloadInProgress = false;
-            hideDownloadBar();
+            hideDownloadStatus();
             GameLevelManager::get()->m_levelDownloadDelegate = nullptr;
-            log::info("Explorers download finished successfully.");
-            FLAlertLayer::create("Explorers downloaded", "The level data has been received.", "OK")->show();
+            if (registered) {
+                log::info("Explorers download finished and the canonical level object is ready.");
+                FLAlertLayer::create("Explorers ready", "Downloaded and registered with Geometry Dash.", "OK")->show();
+            }
+            else {
+                FLAlertLayer::create("Download incomplete", "Geometry Dash returned data, but it could not be registered as a playable level. Please try again.", "OK")->show();
+            }
         }
     }
 
     void levelDownloadFailed(int response) override {
         g_downloadInProgress = false;
-        hideDownloadBar();
+        hideDownloadStatus();
         log::error("Explorers download failed (response {}).", response);
         GameLevelManager::get()->m_levelDownloadDelegate = nullptr;
         FLAlertLayer::create("Download failed", "Geometry Dash couldn't download Explorers. Check your connection and try again.", "OK")->show();
@@ -118,8 +147,9 @@ void requestExplorersDownload() {
         if (auto* existing = typeinfo_cast<GJGameLevel*>(
             manager->m_onlineLevels->objectForKey(kExplorersID)
         ); existing && !existing->m_levelString.empty()) {
-            cacheLevel(existing);
-            log::info("Manual download skipped: Explorers is already loaded.");
+            if (registerDownloadedLevel(existing)) {
+                log::info("Manual download skipped: canonical Explorers object is already registered.");
+            }
             return;
         }
     }
@@ -130,7 +160,7 @@ void requestExplorersDownload() {
     }
 
     g_downloadInProgress = true;
-    showDownloadBar();
+    showDownloadStatus();
     manager->m_levelDownloadDelegate = &g_downloadDelegate;
     manager->downloadLevel(kExplorersID, false, 0);
     log::info("Started manual download for online level {}.", kExplorersID);
@@ -242,7 +272,7 @@ class $modify(Explorers_LevelSelectLayer, LevelSelectLayer) {
             auto* online = manager && manager->m_onlineLevels
                 ? typeinfo_cast<GJGameLevel*>(manager->m_onlineLevels->objectForKey(kExplorersID))
                 : nullptr;
-            if (online && !online->m_levelString.empty()) {
+            if (online && !online->m_levelString.empty() && !online->m_levelNotDownloaded) {
                 log::debug("Rendering Explorers page from canonical online level object.");
                 LevelSelectLayer::updatePageWithObject(pageObject, online);
                 return;
@@ -259,7 +289,7 @@ class $modify(Explorers_LevelPage, LevelPage) {
             auto* online = manager && manager->m_onlineLevels
                 ? typeinfo_cast<GJGameLevel*>(manager->m_onlineLevels->objectForKey(kExplorersID))
                 : nullptr;
-            if (!online || online->m_levelString.empty()) {
+            if (!online || online->m_levelString.empty() || online->m_levelNotDownloaded) {
                 FLAlertLayer::create(
                     &g_downloadPrompt,
                     "Explorers isn't loaded",
@@ -286,7 +316,7 @@ class $modify(Explorers_LevelPage, LevelPage) {
             auto* online = manager && manager->m_onlineLevels
                 ? typeinfo_cast<GJGameLevel*>(manager->m_onlineLevels->objectForKey(kExplorersID))
                 : nullptr;
-            if (online && !online->m_levelString.empty() && m_level != online) {
+            if (online && !online->m_levelString.empty() && !online->m_levelNotDownloaded && m_level != online) {
                 this->updateDynamicPage(online);
                 m_level = online;
             }
@@ -308,8 +338,9 @@ $on_mod(Loaded) {
         if (auto* level = typeinfo_cast<GJGameLevel*>(
             manager->m_onlineLevels->objectForKey(kExplorersID)
         )) {
-            cacheLevel(level);
-            log::info("Canonical online Explorers object is already loaded.");
+            if (registerDownloadedLevel(level)) {
+                log::info("Canonical online Explorers object is already loaded.");
+            }
             return;
         }
     }
