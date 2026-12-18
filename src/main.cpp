@@ -134,6 +134,7 @@ public:
 
         if (manager->m_levelDownloadDelegate) {
             log::warn("Cannot download Explorers: another level download is active.");
+            if (!launch) s_metadataRequested = false;
             return;
         }
 
