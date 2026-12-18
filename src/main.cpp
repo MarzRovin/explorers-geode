@@ -2,8 +2,6 @@
 #include <algorithm>
 #include <sstream>
 #include <Geode/modify/BoomScrollLayer.hpp>
-#include <Geode/modify/LevelTools.hpp>
-#include <Geode/modify/LocalLevelManager.hpp>
 #include <Geode/modify/LevelSelectLayer.hpp>
 
 using namespace geode::prelude;
@@ -60,52 +58,6 @@ void ensureResourcePaths() {
 }
 } // namespace
 
-class $modify(Explorers_LevelTools, LevelTools) {
-    static GJGameLevel* getLevel(int id, bool noString) {
-        if (id == kExplorersID) {
-            // Prefer the real downloaded online-level object. Keeping this exact object
-            // preserves GD's online save identity, coin-verification state, and Globed
-            // compatibility instead of manufacturing a separate Main-level record.
-            if (auto* manager = GameLevelManager::get(); manager && manager->m_onlineLevels) {
-                if (auto* online = typeinfo_cast<GJGameLevel*>(
-                    manager->m_onlineLevels->objectForKey(kExplorersID)
-                )) {
-                    if (online->m_levelString.empty()) {
-                        auto cached = readCachedLevel();
-                        if (!cached.empty()) online->m_levelString = cached;
-                    }
-                    log::debug("Using the canonical online Explorers object (level type preserved).");
-                    return online;
-                }
-            }
-        }
-
-        auto* level = LevelTools::getLevel(id, noString);
-        if (id != kExplorersID || !level) return level;
-
-        level->m_levelID = kExplorersID;
-        level->m_levelName = kExplorersName;
-        level->m_creatorName = "MathisCreator";
-        level->m_levelType = GJLevelType::Main;
-        level->m_difficulty = GJDifficulty::Demon;
-        level->m_demon = 1;
-        level->m_stars = 10;
-        level->m_coins = 3;
-        level->m_levelLength = 5;
-        return level;
-    }
-};
-
-class $modify(Explorers_LocalLevelManager, LocalLevelManager) {
-    gd::string getMainLevelString(int id) {
-        if (id == kExplorersID) {
-            auto cached = readCachedLevel();
-            if (!cached.empty()) return cached;
-        }
-        return LocalLevelManager::getMainLevelString(id);
-    }
-};
-
 class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
     static BoomScrollLayer* create(
         CCArray* pages, int unknown1, bool unknown2, CCArray* levels,
@@ -160,22 +112,24 @@ class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
                 }
 
                 if (foundAnchor) {
-                    auto* explorers = LevelTools::getLevel(kExplorersID, true);
+                    auto* manager = GameLevelManager::get();
+                    auto* explorers = manager && manager->m_onlineLevels
+                        ? typeinfo_cast<GJGameLevel*>(manager->m_onlineLevels->objectForKey(kExplorersID))
+                        : nullptr;
+
+                    // Never manufacture a Main-level substitute: that caused the
+                    // main-level orb reward and discarded the server's coin flags.
+                    // Only insert the canonical downloaded online-level object.
                     if (explorers) {
-                        explorers->m_levelID = kExplorersID;
-                        explorers->m_levelName = kExplorersName;
-                        explorers->m_creatorName = "MathisCreator";
-                        explorers->m_levelType = GJLevelType::Main;
-                        explorers->m_difficulty = GJDifficulty::Demon;
-                        explorers->m_demon = 1;
-                        explorers->m_stars = 10;
-                        explorers->m_coins = 3;
-                        explorers->m_levelLength = 5;
+                        if (explorers->m_levelString.empty()) {
+                            auto cached = readCachedLevel();
+                            if (!cached.empty()) explorers->m_levelString = cached;
+                        }
                         levelCopy->insertObject(explorers, insertAt);
-                        log::info("Inserted Explorers at dynamic level index {}.", insertAt);
+                        log::info("Inserted canonical online Explorers object at index {} (level type preserved).", insertAt);
                     }
                     else {
-                        log::error("LevelTools::getLevel returned null for Explorers.");
+                        log::warn("Explorers not inserted: canonical online level has not downloaded yet.");
                     }
                 }
                 else {
