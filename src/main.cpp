@@ -41,17 +41,65 @@ public:
     void levelDownloadFinished(GJGameLevel* level) override {
         if (level && level->m_levelID == kExplorersID) {
             cacheLevel(level);
+            g_downloadInProgress = false;
             GameLevelManager::get()->m_levelDownloadDelegate = nullptr;
+            log::info("Explorers download finished successfully.");
         }
     }
 
     void levelDownloadFailed(int response) override {
-        log::warn("Explorers download failed (response {}).", response);
+        g_downloadInProgress = false;
+        log::error("Explorers download failed (response {}).", response);
         GameLevelManager::get()->m_levelDownloadDelegate = nullptr;
     }
 };
 
 ExplorersDownloadDelegate g_downloadDelegate;
+bool g_downloadInProgress = false;
+
+void requestExplorersDownload() {
+    auto* manager = GameLevelManager::get();
+    if (!manager) {
+        log::error("Cannot request Explorers: GameLevelManager is unavailable.");
+        return;
+    }
+
+    if (manager->m_onlineLevels) {
+        if (auto* existing = typeinfo_cast<GJGameLevel*>(
+            manager->m_onlineLevels->objectForKey(kExplorersID)
+        ); existing && !existing->m_levelString.empty()) {
+            cacheLevel(existing);
+            log::info("Manual download skipped: Explorers is already loaded.");
+            return;
+        }
+    }
+
+    if (g_downloadInProgress) {
+        log::info("Explorers download request is already in progress.");
+        return;
+    }
+
+    g_downloadInProgress = true;
+    manager->m_levelDownloadDelegate = &g_downloadDelegate;
+    manager->downloadLevel(kExplorersID, false, 0);
+    log::info("Manual download requested for online level {}.", kExplorersID);
+}
+
+class ExplorersDownloadPrompt final : public FLAlertLayerProtocol {
+public:
+    void FLAlert_Clicked(FLAlertLayer*, bool btn2) override {
+        if (btn2) {
+            requestExplorersDownload();
+            FLAlertLayer::create(
+                "Download requested",
+                "Geometry Dash has been asked to download Explorers. Check your connection and wait a moment, then try Play again.",
+                "OK"
+            )->show();
+        }
+    }
+};
+
+ExplorersDownloadPrompt g_downloadPrompt;
 
 void ensureResourcePaths() {
     CCFileUtils::get()->addPriorityPath(Mod::get()->getConfigDir().string().c_str());
@@ -167,11 +215,13 @@ class $modify(Explorers_LevelPage, LevelPage) {
                 : nullptr;
             if (!online || online->m_levelString.empty()) {
                 FLAlertLayer::create(
+                    &g_downloadPrompt,
                     "Explorers isn't loaded",
-                    "The online level hasn't finished downloading. Check your connection and try again.",
-                    "OK"
+                    "The online level data is missing. Would you like to request a fresh download from Geometry Dash?",
+                    "Cancel",
+                    "Download"
                 )->show();
-                log::warn("Blocked Explorers launch: canonical online object/data unavailable.");
+                log::warn("Blocked Explorers launch: canonical online object/data unavailable; offered manual download.");
                 return;
             }
             // LevelPage owns the selected card's actual level pointer. Replace it
