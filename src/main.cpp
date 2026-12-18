@@ -37,6 +37,51 @@ void cacheLevel(GJGameLevel* level) {
 }
 
 bool g_downloadInProgress = false;
+CCLayer* g_downloadOverlay = nullptr;
+
+void showDownloadBar() {
+    if (g_downloadOverlay) return;
+    auto* scene = CCDirector::sharedDirector()->getRunningScene();
+    if (!scene) return;
+
+    auto size = CCDirector::sharedDirector()->getWinSize();
+    auto* overlay = CCLayer::create();
+    auto* panel = CCLayerColor::create(ccc4(0, 0, 0, 220), 300.f, 92.f);
+    panel->setPosition({(size.width - 300.f) / 2.f, (size.height - 92.f) / 2.f});
+    overlay->addChild(panel);
+
+    auto* title = CCLabelBMFont::create("Downloading Explorers...", "bigFont.fnt");
+    title->setScale(0.55f);
+    title->setPosition({size.width / 2.f, size.height / 2.f + 18.f});
+    overlay->addChild(title);
+
+    auto* track = CCLayerColor::create(ccc4(55, 55, 70, 255), 250.f, 12.f);
+    track->setPosition({(size.width - 250.f) / 2.f, size.height / 2.f - 20.f});
+    overlay->addChild(track);
+
+    // Indeterminate activity segment: GD's download delegate exposes completion
+    // and failure callbacks, but no byte/percentage progress.
+    auto* segment = CCLayerColor::create(ccc4(65, 190, 255, 255), 62.f, 12.f);
+    segment->setAnchorPoint({0.f, 0.5f});
+    segment->setPosition({0.f, 6.f});
+    track->addChild(segment);
+    auto* sweep = CCSequence::create(
+        CCMoveTo::create(0.85f, {188.f, 6.f}),
+        CCMoveTo::create(0.85f, {0.f, 6.f}),
+        nullptr
+    );
+    segment->runAction(CCRepeatForever::create(sweep));
+
+    scene->addChild(overlay, 9999);
+    g_downloadOverlay = overlay;
+}
+
+void hideDownloadBar() {
+    if (g_downloadOverlay) {
+        g_downloadOverlay->removeFromParentAndCleanup(true);
+        g_downloadOverlay = nullptr;
+    }
+}
 
 class ExplorersDownloadDelegate final : public LevelDownloadDelegate {
 public:
@@ -44,15 +89,19 @@ public:
         if (level && level->m_levelID == kExplorersID) {
             cacheLevel(level);
             g_downloadInProgress = false;
+            hideDownloadBar();
             GameLevelManager::get()->m_levelDownloadDelegate = nullptr;
             log::info("Explorers download finished successfully.");
+            FLAlertLayer::create("Explorers downloaded", "The level data has been received.", "OK")->show();
         }
     }
 
     void levelDownloadFailed(int response) override {
         g_downloadInProgress = false;
+        hideDownloadBar();
         log::error("Explorers download failed (response {}).", response);
         GameLevelManager::get()->m_levelDownloadDelegate = nullptr;
+        FLAlertLayer::create("Download failed", "Geometry Dash couldn't download Explorers. Check your connection and try again.", "OK")->show();
     }
 };
 
@@ -81,9 +130,10 @@ void requestExplorersDownload() {
     }
 
     g_downloadInProgress = true;
+    showDownloadBar();
     manager->m_levelDownloadDelegate = &g_downloadDelegate;
     manager->downloadLevel(kExplorersID, false, 0);
-    log::info("Manual download requested for online level {}.", kExplorersID);
+    log::info("Started manual download for online level {}.", kExplorersID);
 }
 
 class ExplorersDownloadPrompt final : public FLAlertLayerProtocol {
@@ -91,11 +141,6 @@ public:
     void FLAlert_Clicked(FLAlertLayer*, bool btn2) override {
         if (btn2) {
             requestExplorersDownload();
-            FLAlertLayer::create(
-                "Download requested",
-                "Geometry Dash has been asked to download Explorers. Check your connection and wait a moment, then try Play again.",
-                "OK"
-            )->show();
         }
     }
 };
