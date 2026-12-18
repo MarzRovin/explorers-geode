@@ -111,58 +111,64 @@ class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
         CCArray* pages, int unknown1, bool unknown2, CCArray* levels,
         DynamicScrollDelegate* delegate
     ) {
-        if (delegate && pages && levels && exact_cast<LevelSelectLayer*>(delegate)) {
-            // Work on fresh arrays. The original level array can be reused by GD when
-            // returning from a level; mutating it in-place made its objects outnumber
-            // its freshly-created pages on the next visit.
-            auto* pageCopy = CCArray::create();
+        if (delegate && levels && exact_cast<LevelSelectLayer*>(delegate)) {
+            // LevelSelectLayer's pages are visual/background layers, not a one-to-one
+            // list of level cards. The dynamicObjects array is the level-card list.
+            // Copy it (so returning from gameplay cannot accumulate duplicates), then
+            // insert Explorers there only, as Main-Levels-Config does.
             auto* levelCopy = CCArray::create();
-            for (unsigned int i = 0; i < pages->count(); ++i) pageCopy->addObject(pages->objectAtIndex(i));
+            bool alreadyPresent = false;
             for (unsigned int i = 0; i < levels->count(); ++i) {
                 auto* level = typeinfo_cast<GJGameLevel*>(levels->objectAtIndex(i));
-                if (!level || level->m_levelID != kExplorersID) levelCopy->addObject(levels->objectAtIndex(i));
-            }
-
-            unsigned int insertAt = levelCopy->count();
-            bool foundTower = false;
-            for (unsigned int i = 0; i < levelCopy->count(); ++i) {
-                auto* existing = typeinfo_cast<GJGameLevel*>(levelCopy->objectAtIndex(i));
-                if (existing && existing->m_levelID == -2) {
-                    insertAt = i;
-                    foundTower = true;
-                    break;
+                if (level && level->m_levelID == kExplorersID) {
+                    if (!alreadyPresent) {
+                        levelCopy->addObject(level);
+                        alreadyPresent = true;
+                    }
+                }
+                else {
+                    levelCopy->addObject(levels->objectAtIndex(i));
                 }
             }
 
-            if (foundTower && pageCopy->count() == levelCopy->count() && insertAt <= pageCopy->count()) {
-                auto* explorers = LevelTools::getLevel(kExplorersID, true);
-                if (explorers) {
-                    explorers->m_levelID = kExplorersID;
-                    explorers->m_levelName = kExplorersName;
-                    explorers->m_creatorName = "MathisCreator";
-                    explorers->m_levelType = GJLevelType::Main;
-                    explorers->m_difficulty = GJDifficulty::Demon;
-                    explorers->m_demon = 1;
-                    explorers->m_stars = 10;
-                    explorers->m_coins = 3;
-                    explorers->m_levelLength = 5;
+            if (!alreadyPresent) {
+                unsigned int insertAt = levelCopy->count();
+                bool foundTower = false;
+                for (unsigned int i = 0; i < levelCopy->count(); ++i) {
+                    auto* existing = typeinfo_cast<GJGameLevel*>(levelCopy->objectAtIndex(i));
+                    if (existing && existing->m_levelID == -2) {
+                        insertAt = i;
+                        foundTower = true;
+                        break;
+                    }
+                }
 
-                    // The dynamic object and its page must be inserted together.
-                    levelCopy->insertObject(explorers, insertAt);
-                    pageCopy->insertObject(CCLayer::create(), insertAt);
-                    log::info("Inserted Explorers and its matching page before The Tower.");
+                if (foundTower) {
+                    auto* explorers = LevelTools::getLevel(kExplorersID, true);
+                    if (explorers) {
+                        explorers->m_levelID = kExplorersID;
+                        explorers->m_levelName = kExplorersName;
+                        explorers->m_creatorName = "MathisCreator";
+                        explorers->m_levelType = GJLevelType::Main;
+                        explorers->m_difficulty = GJDifficulty::Demon;
+                        explorers->m_demon = 1;
+                        explorers->m_stars = 10;
+                        explorers->m_coins = 3;
+                        explorers->m_levelLength = 5;
+                        levelCopy->insertObject(explorers, insertAt);
+                        log::info("Inserted Explorers into the dynamic level list before The Tower.");
+                    }
+                }
+                else {
+                    log::warn("Could not locate The Tower in the dynamic level list.");
                 }
             }
-            else {
-                log::warn("Could not safely align the Tower insertion point with the page list; leaving stock pages unchanged.");
-            }
 
-            return BoomScrollLayer::create(pageCopy, unknown1, unknown2, levelCopy, delegate);
+            return BoomScrollLayer::create(pages, unknown1, unknown2, levelCopy, delegate);
         }
         return BoomScrollLayer::create(pages, unknown1, unknown2, levels, delegate);
     }
 };
-
 class $modify(Explorers_LevelSelectLayer, LevelSelectLayer) {
     void onPlay(CCObject* sender) {
         if (m_scrollLayer && m_scrollLayer->m_dynamicObjects &&
