@@ -32,15 +32,21 @@ void openExplorers(CCObject*) {
         level->m_levelName = "Explorers";
     }
 
-    auto* scene = LevelInfoLayer::scene(level, false);
-    if (!scene) {
-        log::error("Could not open the native online page for Explorers.");
+    auto* info = LevelInfoLayer::create(level, false);
+    auto* scene = CCScene::create();
+    if (!info || !scene) {
+        log::error("Could not create the native online page for Explorers.");
         return;
     }
 
+    scene->addChild(info);
     CCDirector::sharedDirector()->pushScene(
         CCTransitionFade::create(0.35f, scene)
     );
+
+    // Let the native page fetch the real online level and populate its own
+    // metadata/progress UI. From here onward, GD owns the level workflow.
+    info->downloadLevel();
 }
 } // namespace
 
