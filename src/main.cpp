@@ -342,26 +342,11 @@ class $modify(Explorers_LevelPage, LevelPage) {
 };
 
 $on_mod(Loaded) {
+    // Keep mod initialization side-effect free. In particular, do not start an
+    // online-level request while Geode is still loading mods: the game manager
+    // and its download flow may not be ready yet. The user can request the level
+    // from its main-level card, which installs the delegate immediately before
+    // calling downloadLevel().
     ensureResourcePaths();
-
-    auto* manager = GameLevelManager::get();
-    if (!manager) return;
-
-    // The mod's persistent cache only protects the level string from ordinary
-    // downloaded-level cleanup. It must NOT suppress the native online download:
-    // GD needs its canonical online object for verified coins and saved progress.
-    if (manager->m_onlineLevels) {
-        if (auto* level = typeinfo_cast<GJGameLevel*>(
-            manager->m_onlineLevels->objectForKey(kExplorersID)
-        )) {
-            if (registerDownloadedLevel(level)) {
-                log::info("Canonical online Explorers object is already loaded.");
-            }
-            return;
-        }
-    }
-
-    manager->m_levelDownloadDelegate = &g_downloadDelegate;
-    manager->downloadLevel(kExplorersID, false, 0);
-    log::info("Requested online Explorers level {}.", kExplorersID);
+    log::info("Explorers mod loaded; download will begin only when requested.");
 }
