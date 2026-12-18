@@ -38,43 +38,78 @@ void cacheLevel(GJGameLevel* level) {
 
 bool g_downloadInProgress = false;
 CCLayer* g_downloadLayer = nullptr;
-LoadingCircle* g_downloadLoading = nullptr;
+geode::ProgressBar* g_downloadProgress = nullptr;
 CCLabelBMFont* g_downloadStatus = nullptr;
 
+// Geometry Dash's slider-style progress bar, animated as an indeterminate
+// activity bar because LevelDownloadDelegate does not expose byte percentages.
+class ExplorersDownloadStatusLayer final : public CCLayer {
+    geode::ProgressBar* m_progress = nullptr;
+    float m_value = 12.f;
+    bool m_forward = true;
+
+    bool init() {
+        if (!CCLayer::init()) return false;
+
+        auto size = CCDirector::sharedDirector()->getWinSize();
+        auto* label = CCLabelBMFont::create("Downloading Explorers...", "bigFont.fnt");
+        if (label) {
+            label->setScale(0.5f);
+            label->setPosition({size.width / 2.f, size.height / 2.f + 8.f});
+            this->addChild(label);
+        }
+
+        m_progress = geode::ProgressBar::create(geode::ProgressBarStyle::Slider);
+        if (m_progress) {
+            m_progress->setScale(1.25f);
+            m_progress->setPosition({size.width / 2.f, size.height / 2.f - 18.f});
+            m_progress->updateProgress(m_value);
+            this->addChild(m_progress);
+        }
+
+        this->scheduleUpdate();
+        return true;
+    }
+
+    void update(float dt) override {
+        if (!m_progress) return;
+
+        m_value += (m_forward ? 42.f : -42.f) * dt;
+        if (m_value >= 88.f) {
+            m_value = 88.f;
+            m_forward = false;
+        }
+        else if (m_value <= 12.f) {
+            m_value = 12.f;
+            m_forward = true;
+        }
+        m_progress->updateProgress(m_value);
+    }
+
+public:
+    static ExplorersDownloadStatusLayer* create() {
+        auto* ret = new ExplorersDownloadStatusLayer();
+        if (ret->init()) {
+            ret->autorelease();
+            return ret;
+        }
+        delete ret;
+        return nullptr;
+    }
+};
+
 void showDownloadStatus() {
-    if (g_downloadLoading) return;
+    if (g_downloadLayer) return;
     auto* scene = CCDirector::sharedDirector()->getRunningScene();
     if (!scene) return;
 
-    // LoadingCircle expects a CCLayer parent; keep both native UI elements
-    // together so they can be removed cleanly when the request completes.
-    g_downloadLayer = CCLayer::create();
-    scene->addChild(g_downloadLayer, 10000);
-
-    g_downloadLoading = LoadingCircle::create();
-    if (g_downloadLoading) {
-        g_downloadLoading->setParentLayer(g_downloadLayer);
-        g_downloadLoading->show();
-    }
-
-    auto size = CCDirector::sharedDirector()->getWinSize();
-    g_downloadStatus = CCLabelBMFont::create("Downloading Explorers...", "bigFont.fnt");
-    if (g_downloadStatus) {
-        g_downloadStatus->setScale(0.5f);
-        g_downloadStatus->setPosition({size.width / 2.f, size.height / 2.f - 42.f});
-        g_downloadLayer->addChild(g_downloadStatus);
+    g_downloadLayer = ExplorersDownloadStatusLayer::create();
+    if (g_downloadLayer) {
+        scene->addChild(g_downloadLayer, 10000);
     }
 }
 
 void hideDownloadStatus() {
-    if (g_downloadLoading) {
-        g_downloadLoading->fadeAndRemove();
-        g_downloadLoading = nullptr;
-    }
-    if (g_downloadStatus) {
-        g_downloadStatus->removeFromParentAndCleanup(true);
-        g_downloadStatus = nullptr;
-    }
     if (g_downloadLayer) {
         g_downloadLayer->removeFromParentAndCleanup(true);
         g_downloadLayer = nullptr;
