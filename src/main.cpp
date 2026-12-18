@@ -17,6 +17,8 @@ Ref<GJGameLevel> g_explorersMetadata;
 Ref<LevelInfoLayer> g_explorersDownloader;
 Ref<LevelPage> g_explorersPage;
 
+void copyExplorersProgress(GJGameLevel* destination, GJGameLevel* source);
+
 void finishNativeDownload(LevelInfoLayer* layer) {
     if (g_explorersDownloader != layer) return;
     g_explorersDownloader = nullptr;
@@ -29,7 +31,23 @@ void saveDownloadedMainLevel(GJGameLevel* downloaded) {
         return;
     }
 
-    // Keep the server's actual metadata; only the main-level slot ID differs.
+    // The server download supplies current level metadata, but local play
+    // records are held in the already-cached online-level object. Merge those
+    // records before changing the level's identity to our synthetic main slot.
+    auto* manager = GameLevelManager::get();
+    if (manager && manager->m_onlineLevels) {
+        auto* cached = typeinfo_cast<GJGameLevel*>(
+            manager->m_onlineLevels->objectForKey(manager->getLevelKey(kExplorersOnlineID))
+        );
+        if (cached && cached != downloaded) {
+            copyExplorersProgress(downloaded, cached);
+            log::info("Migrated existing Explorers progress from online level {}.", kExplorersOnlineID);
+        } else {
+            log::info("No cached online progress found for Explorers; retaining downloaded stats.");
+        }
+    }
+
+    // Keep server metadata plus migrated local progress.
     g_explorersMetadata = downloaded;
 
     // GD's LocalLevelManager serializes this map to CCLocalLevels.dat.
