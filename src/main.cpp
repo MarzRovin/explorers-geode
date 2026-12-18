@@ -61,6 +61,24 @@ void ensureResourcePaths() {
 
 class $modify(Explorers_LevelTools, LevelTools) {
     static GJGameLevel* getLevel(int id, bool noString) {
+        if (id == kExplorersID) {
+            // Prefer the real downloaded online-level object. Keeping this exact object
+            // preserves GD's online save identity, coin-verification state, and Globed
+            // compatibility instead of manufacturing a separate Main-level record.
+            if (auto* manager = GameLevelManager::get(); manager && manager->m_onlineLevels) {
+                if (auto* online = typeinfo_cast<GJGameLevel*>(
+                    manager->m_onlineLevels->objectForKey(kExplorersID)
+                )) {
+                    if (online->m_levelString.empty()) {
+                        auto cached = readCachedLevel();
+                        if (!cached.empty()) online->m_levelString = cached;
+                    }
+                    log::debug("Using the canonical online Explorers object (level type preserved).");
+                    return online;
+                }
+            }
+        }
+
         auto* level = LevelTools::getLevel(id, noString);
         if (id != kExplorersID || !level) return level;
 
@@ -150,14 +168,15 @@ $on_mod(Loaded) {
     auto* manager = GameLevelManager::get();
     if (!manager) return;
 
-    if (!readCachedLevel().empty()) {
-        log::info("Explorers cache found; skipping network download.");
-        return;
-    }
-
-    if (manager->hasDownloadedLevel(kExplorersID)) {
-        if (auto* level = typeinfo_cast<GJGameLevel*>(manager->m_onlineLevels->objectForKey(kExplorersID))) {
+    // The mod's persistent cache only protects the level string from ordinary
+    // downloaded-level cleanup. It must NOT suppress the native online download:
+    // GD needs its canonical online object for verified coins and saved progress.
+    if (manager->m_onlineLevels) {
+        if (auto* level = typeinfo_cast<GJGameLevel*>(
+            manager->m_onlineLevels->objectForKey(kExplorersID)
+        )) {
             cacheLevel(level);
+            log::info("Canonical online Explorers object is already loaded.");
             return;
         }
     }
