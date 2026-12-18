@@ -102,9 +102,8 @@ class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
                 }
             }
 
-            // Keep every stock entry (including Tower and Coming Soon) untouched.
-            // getMainLevel() treats its argument as a built-in main-level index,
-            // so passing an online ID there can resolve to a stock level instead.
+            // Keep the stock list intact, but place Explorers between Dash and Tower.
+            // Appending it shifts the level/page correspondence at the end of the list.
             if (!alreadyPresent) {
                 if (auto* explorers = LevelTools::getLevel(kExplorersID, true)) {
                     explorers->m_levelID = kExplorersID;
@@ -116,7 +115,25 @@ class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
                     explorers->m_stars = 10;
                     explorers->m_coins = 3;
                     explorers->m_levelLength = 5;
-                    levels->addObject(explorers);
+
+                    unsigned int insertAt = levels->count();
+                    bool foundTower = false;
+                    for (unsigned int i = 0; i < levels->count(); ++i) {
+                        auto* existing = typeinfo_cast<GJGameLevel*>(levels->objectAtIndex(i));
+                        if (existing && existing->m_levelID == -2) {
+                            insertAt = i;
+                            foundTower = true;
+                            break;
+                        }
+                    }
+
+                    if (foundTower) {
+                        levels->insertObject(explorers, insertAt);
+                        log::info("Inserted Explorers immediately before The Tower at index {}.", insertAt);
+                    }
+                    else {
+                        log::warn("Could not locate The Tower entry; leaving the stock level order unchanged.");
+                    }
                 }
                 else {
                     log::error("Could not create Explorers main-level entry.");
