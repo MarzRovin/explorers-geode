@@ -8,7 +8,9 @@ using namespace geode::prelude;
 
 namespace {
 constexpr int kExplorersOnlineID = 104138684;
-constexpr int kExplorersMainID = 23;
+// Keep the synthetic main-level slot away from RobTop's reserved IDs (1-22,
+// Tower 5001-5004, Challenge 3001, and the next main-level slot 23).
+constexpr int kExplorersMainID = 6001;
 constexpr char kExplorersName[] = "Explorers";
 
 Ref<GJGameLevel> g_explorersMetadata;
@@ -61,24 +63,50 @@ void startNativeDownload(LevelPage* page) {
     info->downloadLevel();
 }
 
+void copyExplorersProgress(GJGameLevel* destination, GJGameLevel* source) {
+    if (!destination || !source) return;
+
+    // copyLevelInfo intentionally isn't relied on for player-local progress.
+    // These fields back the normal/practice progress labels and local records.
+    destination->m_attempts = source->m_attempts;
+    destination->m_jumps = source->m_jumps;
+    destination->m_clicks = source->m_clicks;
+    destination->m_attemptTime = source->m_attemptTime;
+    destination->m_chk = source->m_chk;
+    destination->m_isChkValid = source->m_isChkValid;
+    destination->m_isCompletionLegitimate = source->m_isCompletionLegitimate;
+    destination->m_normalPercent = source->m_normalPercent;
+    destination->m_orbCompletion = source->m_orbCompletion;
+    destination->m_newNormalPercent2 = source->m_newNormalPercent2;
+    destination->m_practicePercent = source->m_practicePercent;
+    destination->m_personalBests = source->m_personalBests;
+    destination->m_localBestTimes = source->m_localBestTimes;
+    destination->m_localBestPoints = source->m_localBestPoints;
+    destination->m_bestTime = source->m_bestTime;
+    destination->m_ticksTime = source->m_ticksTime;
+    destination->m_clicksTime = source->m_clicksTime;
+    destination->m_coinsTime = source->m_coinsTime;
+    destination->m_inputsTime = source->m_inputsTime;
+    destination->m_bestPoints = source->m_bestPoints;
+    destination->m_ticksPoints = source->m_ticksPoints;
+    destination->m_clicksPoints = source->m_clicksPoints;
+    destination->m_coinsPoints = source->m_coinsPoints;
+    destination->m_inputsPoints = source->m_inputsPoints;
+    destination->m_platformerSeed = source->m_platformerSeed;
+    destination->m_savedTime = source->m_savedTime;
+    destination->m_savedPoints = source->m_savedPoints;
+}
+
 GJGameLevel* makeExplorersMainLevel(int id, bool noString) {
     auto* level = GJGameLevel::create();
     if (!level) return nullptr;
 
     if (g_explorersMetadata) {
         level->copyLevelInfo(g_explorersMetadata);
+        copyExplorersProgress(level, g_explorersMetadata);
     } else {
-        // Server metadata for online level 104138684 (MathisCreator).
-        // XL is 4; 5 is the Platformer length category.
+        // Do not invent server metadata before the native download completes.
         level->m_levelName = kExplorersName;
-        level->m_creatorName = "MathisCreator";
-        level->m_difficulty = GJDifficulty::Demon;
-        level->m_demon = 1;
-        level->m_stars = 10;
-        level->m_coins = 3;
-        level->m_levelLength = 4;
-        level->m_twoPlayerMode = true;
-        level->m_songID = 1183462;
     }
 
     level->m_levelID = id;
@@ -115,39 +143,30 @@ class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
             }
 
             if (!alreadyPresent) {
+                // The vanilla classic main levels are ordered 1..22. Insert
+                // immediately after Dash (22), before any Tower/other pages.
+                // Never use a fallback anchor: that made placement depend on
+                // unrelated entries in the dynamic list.
                 unsigned int insertAt = dynamicObjects->count();
-                bool foundAnchor = false;
-
+                bool foundDash = false;
                 for (unsigned int i = 0; i < dynamicObjects->count(); ++i) {
                     auto* level = typeinfo_cast<GJGameLevel*>(dynamicObjects->objectAtIndex(i));
-                    if (level && level->m_levelID == -2) {
+                    if (level && level->m_levelID == 22) {
                         insertAt = i + 1;
-                        foundAnchor = true;
+                        foundDash = true;
                         break;
                     }
                 }
 
-                if (!foundAnchor) {
-                    for (unsigned int i = 0; i < dynamicObjects->count(); ++i) {
-                        auto* level = typeinfo_cast<GJGameLevel*>(dynamicObjects->objectAtIndex(i));
-                        if (level && level->m_levelID == 21) {
-                            insertAt = i + 1;
-                            foundAnchor = true;
-                            break;
-                        }
-                    }
-                }
-
-                if (foundAnchor) {
+                if (foundDash) {
                     if (auto* explorers = GameLevelManager::get()->getMainLevel(kExplorersMainID, false)) {
                         dynamicObjects->insertObject(explorers, insertAt);
-                        log::info("Inserted Explorers as main-level slot {} at index {}.",
-                            kExplorersMainID, insertAt);
+                        log::info("Inserted Explorers after Dash at index {}.", insertAt);
                     } else {
                         log::error("GD could not create Explorers main-level slot.");
                     }
                 } else {
-                    log::error("Could not find a main-level insertion point for Explorers.");
+                    log::error("Could not find vanilla Dash (ID 22); refusing unstable insertion.");
                 }
             }
         }
