@@ -1,4 +1,5 @@
 #include <Geode/Geode.hpp>
+#include <Geode/modify/BoomScrollLayer.hpp>
 #include <Geode/modify/LevelTools.hpp>
 #include <Geode/modify/LocalLevelManager.hpp>
 
@@ -26,7 +27,6 @@ void cacheLevel(GJGameLevel* level) {
         log::warn("Explorers download completed without level data.");
         return;
     }
-
     if (auto err = file::writeString(cachedLevelPath(), level->m_levelString).err()) {
         log::error("Could not persist Explorers level: {}", err->message);
         return;
@@ -51,23 +51,45 @@ public:
 
 ExplorersDownloadDelegate g_downloadDelegate;
 
-void ensureExplorersListed() {
-    auto configDir = Mod::get()->getConfigDir();
-    auto levelsDir = configDir / "levels";
-    (void)file::createDirectoryAll(levelsDir);
-
-    auto listPath = levelsDir / "_list.txt";
-    auto current = file::readString(listPath).unwrapOr("");
-    auto idText = std::to_string(kExplorersID);
-    if (current.find(idText) == std::string::npos) {
-        if (!current.empty() && current.back() != ',') current += ',';
-        current += idText;
-        if (auto err = file::writeString(listPath, current).err()) {
-            log::error("Could not write main-level list: {}", err->message);
+std::vector<int> parseListingIDs(const std::string& value) {
+    std::vector<int> ids;
+    std::stringstream stream(value);
+    std::string token;
+    while (std::getline(stream, token, ',')) {
+        auto colon = token.find(':');
+        try {
+            if (colon == std::string::npos) {
+                if (!token.empty()) ids.push_back(std::stoi(token));
+            }
+            else {
+                int first = std::stoi(token.substr(0, colon));
+                int last = std::stoi(token.substr(colon + 1));
+                int step = first <= last ? 1 : -1;
+                for (int id = first; ; id += step) {
+                    ids.push_back(id);
+                    if (id == last) break;
+                }
+            }
+        }
+        catch (...) {
+            log::warn("Ignoring invalid main-level list entry '{}'.", token);
         }
     }
+    return ids;
+}
 
-    CCFileUtils::get()->addPriorityPath(configDir.string().c_str());
+std::string createListingIDs(const std::vector<int>& ids) {
+    std::string result;
+    for (size_t i = 0; i < ids.size(); ++i) {
+        if (i) result += ",";
+        result += std::to_string(ids[i]);
+    }
+    return result;
+}
+
+void ensureResourcePaths() {
+    CCFileUtils::get()->addPriorityPath(Mod::get()->getConfigDir().string().c_str());
+    CCFileUtils::get()->addPriorityPath(Mod::get()->getSaveDir().string().c_str());
 }
 } // namespace
 
@@ -99,8 +121,46 @@ class $modify(Explorers_LocalLevelManager, LocalLevelManager) {
     }
 };
 
+class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
+    static BoomScrollLayer* create(
+        CCArray* pages, int unknown1, bool unknown2, CCArray* levels,
+        DynamicScrollDelegate* delegate
+    ) {
+        if (delegate && levels && typeinfo_cast<LevelSelectLayer*>(delegate)) {
+            auto listPath = Mod::get()->getConfigDir() / "levels" / "_list.txt";
+            (void)file::createDirectoryAll(listPath.parent_path());
+
+            auto current = file::readString(listPath).unwrapOr("");
+            auto ids = parseListingIDs(current);
+            if (ids.empty()) {
+                for (int i = 0; i < levels->count(); ++i) {
+                    if (auto* level = typeinfo_cast<GJGameLevel*>(levels->objectAtIndex(i))) {
+                        ids.push_back(level->m_levelID);
+                    }
+                }
+            }
+            if (std::find(ids.begin(), ids.end(), kExplorersID) == ids.end()) {
+                ids.push_back(kExplorersID);
+            }
+
+            auto updated = createListingIDs(ids);
+            if (updated != current) {
+                if (auto err = file::writeString(listPath, updated).err()) {
+                    log::error("Could not update main-level list: {}", err->message);
+                }
+            }
+
+            levels->removeAllObjects();
+            for (auto id : ids) {
+                levels->addObject(GameLevelManager::get()->getMainLevel(id, 0));
+            }
+        }
+        return BoomScrollLayer::create(pages, unknown1, unknown2, levels, delegate);
+    }
+};
+
 $on_mod(Loaded) {
-    ensureExplorersListed();
+    ensureResourcePaths();
 
     auto* manager = GameLevelManager::get();
     if (!manager) return;
@@ -111,7 +171,7 @@ $on_mod(Loaded) {
     }
 
     if (manager->hasDownloadedLevel(kExplorersID)) {
-        if (auto* level = static_cast<GJGameLevel*>(manager->m_onlineLevels->objectForKey(kExplorersID))) {
+        if (auto* level = typeinfo_cast<GJGameLevel*>(manager->m_onlineLevels->objectForKey(kExplorersID))) {
             cacheLevel(level);
             return;
         }
