@@ -133,17 +133,33 @@ class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
 
             if (!alreadyPresent) {
                 unsigned int insertAt = levelCopy->count();
-                bool foundTower = false;
+                bool foundAnchor = false;
+
+                // Preferred position: immediately before The Tower (-2).
                 for (unsigned int i = 0; i < levelCopy->count(); ++i) {
                     auto* existing = typeinfo_cast<GJGameLevel*>(levelCopy->objectAtIndex(i));
                     if (existing && existing->m_levelID == -2) {
                         insertAt = i;
-                        foundTower = true;
+                        foundAnchor = true;
                         break;
                     }
                 }
 
-                if (foundTower) {
+                // Some GD builds omit the Tower entry from dynamicObjects. In that
+                // case, place Explorers directly after Dash (main level ID 21)
+                // instead of silently omitting it from the menu.
+                if (!foundAnchor) {
+                    for (unsigned int i = 0; i < levelCopy->count(); ++i) {
+                        auto* existing = typeinfo_cast<GJGameLevel*>(levelCopy->objectAtIndex(i));
+                        if (existing && existing->m_levelID == 21) {
+                            insertAt = i + 1;
+                            foundAnchor = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (foundAnchor) {
                     auto* explorers = LevelTools::getLevel(kExplorersID, true);
                     if (explorers) {
                         explorers->m_levelID = kExplorersID;
@@ -156,11 +172,14 @@ class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
                         explorers->m_coins = 3;
                         explorers->m_levelLength = 5;
                         levelCopy->insertObject(explorers, insertAt);
-                        log::info("Inserted Explorers into the dynamic level list before The Tower.");
+                        log::info("Inserted Explorers at dynamic level index {}.", insertAt);
+                    }
+                    else {
+                        log::error("LevelTools::getLevel returned null for Explorers.");
                     }
                 }
                 else {
-                    log::warn("Could not locate The Tower in the dynamic level list.");
+                    log::error("Could not find Tower (-2) or Dash (21) in dynamicObjects; Explorers was not inserted.");
                 }
             }
 
