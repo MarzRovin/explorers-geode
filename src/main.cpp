@@ -112,24 +112,21 @@ class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
                 }
 
                 if (foundAnchor) {
-                    auto* manager = GameLevelManager::get();
-                    auto* explorers = manager && manager->m_onlineLevels
-                        ? typeinfo_cast<GJGameLevel*>(manager->m_onlineLevels->objectForKey(kExplorersID))
-                        : nullptr;
-
-                    // Never manufacture a Main-level substitute: that caused the
-                    // main-level orb reward and discarded the server's coin flags.
-                    // Only insert the canonical downloaded online-level object.
+                    // Menu-only placeholder. It is never launched: onPlay swaps it
+                    // for the canonical online object once the download is available.
+                    auto* explorers = GJGameLevel::create();
                     if (explorers) {
-                        if (explorers->m_levelString.empty()) {
-                            auto cached = readCachedLevel();
-                            if (!cached.empty()) explorers->m_levelString = cached;
-                        }
+                        explorers->m_levelID = kExplorersID;
+                        explorers->m_levelName = kExplorersName;
+                        explorers->m_creatorName = "MathisCreator";
+                        explorers->m_levelType = GJLevelType::Main;
+                        explorers->m_difficulty = GJDifficulty::Demon;
+                        explorers->m_demon = 1;
+                        explorers->m_stars = 10;
+                        explorers->m_coins = 3;
+                        explorers->m_levelLength = 5;
                         levelCopy->insertObject(explorers, insertAt);
-                        log::info("Inserted canonical online Explorers object at index {} (level type preserved).", insertAt);
-                    }
-                    else {
-                        log::warn("Explorers not inserted: canonical online level has not downloaded yet.");
+                        log::info("Inserted menu placeholder for Explorers at index {}.", insertAt);
                     }
                 }
                 else {
@@ -151,19 +148,22 @@ class $modify(Explorers_LevelSelectLayer, LevelSelectLayer) {
                 m_scrollLayer->m_dynamicObjects->objectAtIndex(m_scrollLayer->m_page)
             );
             if (level && level->m_levelID == kExplorersID) {
-                if (level->m_levelString.empty()) {
-                    auto cached = readCachedLevel();
-                    if (!cached.empty()) level->m_levelString = cached;
-                }
-                if (level->m_levelString.empty()) {
+                auto* manager = GameLevelManager::get();
+                auto* online = manager && manager->m_onlineLevels
+                    ? typeinfo_cast<GJGameLevel*>(manager->m_onlineLevels->objectForKey(kExplorersID))
+                    : nullptr;
+                if (!online || online->m_levelString.empty()) {
                     FLAlertLayer::create(
                         "Explorers isn't loaded",
-                        "The level data hasn't downloaded yet. Check your connection and try again.",
+                        "The online level hasn't finished downloading. Check your connection and try again.",
                         "OK"
                     )->show();
-                    log::warn("Blocked launch: Explorers has no loaded or cached level data.");
+                    log::warn("Blocked Explorers launch: canonical online object/data unavailable.");
                     return;
                 }
+                // Replace only the selected placeholder immediately before the
+                // original launch handler runs, preserving online save/coin identity.
+                m_scrollLayer->m_dynamicObjects->replaceObjectAtIndex(online, m_scrollLayer->m_page);
             }
         }
         LevelSelectLayer::onPlay(sender);
