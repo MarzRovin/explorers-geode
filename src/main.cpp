@@ -53,7 +53,7 @@ class ExplorersDownloadStatusLayer final : public CCLayer {
             this->addChild(label);
         }
 
-        auto* spinner = createLoadingCircle(36.f);
+        auto* spinner = LoadingCircleSprite::create(1.f);
         if (spinner) {
             spinner->setPosition({size.width / 2.f, size.height / 2.f - 12.f});
             this->addChild(spinner);
