@@ -76,28 +76,19 @@ class $modify(Explorers_LevelSelectLayer, LevelSelectLayer) {
                     explorers->m_coins = 3;
                     explorers->m_levelLength = 5;
 
-                    const unsigned int oldIndex =
-                        static_cast<unsigned int>(scroll->getRelativePageForNum(scroll->m_page));
+                    const int oldIndex = scroll->getRelativePageForNum(scroll->m_page);
                     levels->insertObject(explorers, insertAt);
 
-                    if (oldIndex >= insertAt) {
+                    // Let BoomScrollLayer rebuild its recycled page-to-object
+                    // mapping. Manually repainting getPage() results here can
+                    // bind a page node to the wrong main level and leave stale
+                    // LevelPage children visible (overlapping title/icons).
+                    if (oldIndex >= 0 && static_cast<unsigned int>(oldIndex) >= insertAt) {
                         scroll->m_page += 1;
-                        scroll->instantMoveToPage(scroll->m_page);
                     }
-
+                    scroll->updatePages();
+                    scroll->instantMoveToPage(scroll->m_page);
                     scroll->updateDots(0.f);
-
-                    // BoomScrollLayer recycles its page nodes. Repaint the
-                    // visible neighbourhood against the updated object list.
-                    for (int pageIndex = scroll->m_page - 1;
-                         pageIndex <= scroll->m_page + 1; ++pageIndex) {
-                        auto* page = scroll->getPage(pageIndex);
-                        const int objectIndex = scroll->getRelativePageForNum(pageIndex);
-                        if (page && objectIndex >= 0 &&
-                            static_cast<unsigned int>(objectIndex) < levels->count()) {
-                            this->updatePageWithObject(page, levels->objectAtIndex(objectIndex));
-                        }
-                    }
 
                     log::info("Inserted Explorers into initialized main-level list at index {}.", insertAt);
                 }
