@@ -23,6 +23,7 @@ jobs:
             --env GEODE_BINDINGS_REPO_PATH=/bindings \
             ghcr.io/geode-sdk/tools:ios-latest \
             bash -euc '
+              echo "GEODE_SDK=$GEODE_SDK"
               git clone --depth 1 --branch v5.11.2 https://github.com/geode-sdk/geode.git "$GEODE_SDK"
               git clone --depth 1 https://github.com/geode-sdk/bindings.git "$GEODE_BINDINGS_REPO_PATH"
               touch "$GEODE_BINDINGS_REPO_PATH/.pull-latest-promise"
@@ -31,12 +32,15 @@ jobs:
               curl -fL https://github.com/geode-sdk/geode/releases/download/v5.11.2/geode-v5.11.2-ios.zip -o /tmp/geode-ios.zip
               mkdir -p /tmp/geode-ios
               unzip -q /tmp/geode-ios.zip -d /tmp/geode-ios
+              echo "Contents of the iOS loader archive:"
+              find /tmp/geode-ios -maxdepth 4 -type f -print
               loader="$(find /tmp/geode-ios -type f -name Geode.ios.dylib -print -quit)"
               if [ -z "$loader" ]; then
                 echo "::error::Geode.ios.dylib missing from loader archive"
                 exit 1
               fi
               cp "$loader" "$GEODE_SDK/bin/5.11.2/Geode.ios.dylib"
+              test -s "$GEODE_SDK/bin/5.11.2/Geode.ios.dylib"
               build ios
             '
 
