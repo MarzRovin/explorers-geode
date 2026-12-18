@@ -342,11 +342,47 @@ class $modify(Explorers_LevelPage, LevelPage) {
 };
 
 $on_mod(Loaded) {
-    // Keep mod initialization side-effect free. In particular, do not start an
-    // online-level request while Geode is still loading mods: the game manager
-    // and its download flow may not be ready yet. The user can request the level
-    // from its main-level card, which installs the delegate immediately before
-    // calling downloadLevel().
+    // Restore the last successfully downloaded level into Geometry Dash's
+    // online-level cache. CCLocalLevels.dat is for editor-created local levels;
+    // online content belongs in GameLevelManager::m_onlineLevels.
     ensureResourcePaths();
-    log::info("Explorers mod loaded; download will begin only when requested.");
+
+    auto* manager = GameLevelManager::get();
+    if (!manager) {
+        log::error("Cannot restore Explorers: GameLevelManager is unavailable.");
+        return;
+    }
+
+    auto cachedData = readCachedLevel();
+    if (cachedData.empty()) {
+        log::info("No cached Explorers data; it will be downloaded when requested.");
+        return;
+    }
+
+    if (!manager->m_onlineLevels) {
+        log::error("Cannot restore Explorers: online-level cache is unavailable.");
+        return;
+    }
+
+    auto* cachedLevel = GJGameLevel::create();
+    if (!cachedLevel) {
+        log::error("Cannot restore Explorers: could not create a level object.");
+        return;
+    }
+
+    cachedLevel->m_levelID = kExplorersID;
+    cachedLevel->m_levelName = kExplorersName;
+    cachedLevel->m_creatorName = "MathisCreator";
+    cachedLevel->m_levelString = cachedData;
+    cachedLevel->m_levelType = GJLevelType::Main;
+    cachedLevel->m_difficulty = GJDifficulty::Demon;
+    cachedLevel->m_demon = 1;
+    cachedLevel->m_stars = 10;
+    cachedLevel->m_coins = 3;
+    cachedLevel->m_levelLength = 5;
+    cachedLevel->m_levelNotDownloaded = false;
+
+    manager->m_onlineLevels->setObject(cachedLevel, kExplorersID);
+    log::info("Restored cached Explorers level into Geometry Dash's online-level cache ({} bytes).",
+        cachedData.size());
 }
