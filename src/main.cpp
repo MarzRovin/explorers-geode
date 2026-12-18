@@ -133,6 +133,30 @@ GJGameLevel* makeExplorersMainLevel(int id, bool noString) {
 
     if (metadata) {
         level->copyLevelInfo(metadata);
+
+        // copyLevelInfo does not reliably populate every field used by the
+        // main-level card in all download/cache paths. Preserve the server's
+        // rating and difficulty metadata explicitly rather than showing the
+        // default zero-star / Easy values from GJGameLevel::create().
+        level->m_difficulty = metadata->m_difficulty;
+        level->m_stars = metadata->m_stars;
+        level->m_levelLength = metadata->m_levelLength;
+        level->m_demon = metadata->m_demon;
+        level->m_demonDifficulty = metadata->m_demonDifficulty;
+        level->m_ratings = metadata->m_ratings;
+        level->m_ratingsSum = metadata->m_ratingsSum;
+        level->m_starRatings = metadata->m_starRatings;
+        level->m_starRatingsSum = metadata->m_starRatingsSum;
+        level->m_maxStarRatings = metadata->m_maxStarRatings;
+        level->m_minStarRatings = metadata->m_minStarRatings;
+        level->m_rateStars = metadata->m_rateStars;
+        level->m_rateFeature = metadata->m_rateFeature;
+        level->m_featured = metadata->m_featured;
+        level->m_isEpic = metadata->m_isEpic;
+        level->m_autoLevel = metadata->m_autoLevel;
+        level->m_coins = metadata->m_coins;
+        level->m_coinsVerified = metadata->m_coinsVerified;
+        level->m_creatorName = metadata->m_creatorName;
         copyExplorersProgress(level, metadata);
     } else {
         // Do not invent server metadata before the native download completes.
@@ -163,45 +187,53 @@ class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
         CCArray* pages, int offset, bool looped,
         CCArray* dynamicObjects, DynamicScrollDelegate* delegate
     ) {
-        if (dynamicObjects && typeinfo_cast<LevelSelectLayer*>(delegate)) {
-            bool alreadyPresent = false;
-            for (auto* object : CCArrayExt<GJGameLevel*>(dynamicObjects)) {
-                if (object && object->m_levelID == kExplorersMainID) {
-                    alreadyPresent = true;
-                    break;
-                }
-            }
+        // Never mutate GD's caller-owned dynamicObjects array. Some menu
+        // transitions reuse it (including the Chamber of Secrets flow), so
+        // inserting directly into it can poison later menu ordering.
+        CCArray* objectsForThisLayer = dynamicObjects;
 
-            if (!alreadyPresent) {
-                // The vanilla classic main levels are ordered 1..22. Insert
-                // immediately after Dash (22), before any Tower/other pages.
-                // Never use a fallback anchor: that made placement depend on
-                // unrelated entries in the dynamic list.
-                unsigned int insertAt = dynamicObjects->count();
-                bool foundDash = false;
-                for (unsigned int i = 0; i < dynamicObjects->count(); ++i) {
-                    auto* level = typeinfo_cast<GJGameLevel*>(dynamicObjects->objectAtIndex(i));
-                    if (level && level->m_levelID == 22) {
-                        insertAt = i + 1;
-                        foundDash = true;
+        if (dynamicObjects && typeinfo_cast<LevelSelectLayer*>(delegate)) {
+            objectsForThisLayer = CCArray::createWithArray(dynamicObjects);
+
+            if (objectsForThisLayer) {
+                bool alreadyPresent = false;
+                for (auto* object : CCArrayExt<GJGameLevel*>(objectsForThisLayer)) {
+                    if (object && object->m_levelID == kExplorersMainID) {
+                        alreadyPresent = true;
                         break;
                     }
                 }
 
-                if (foundDash) {
-                    if (auto* explorers = GameLevelManager::get()->getMainLevel(kExplorersMainID, false)) {
-                        dynamicObjects->insertObject(explorers, insertAt);
-                        log::info("Inserted Explorers after Dash at index {}.", insertAt);
-                    } else {
-                        log::error("GD could not create Explorers main-level slot.");
+                if (!alreadyPresent) {
+                    unsigned int insertAt = objectsForThisLayer->count();
+                    bool foundDash = false;
+                    for (unsigned int i = 0; i < objectsForThisLayer->count(); ++i) {
+                        auto* level = typeinfo_cast<GJGameLevel*>(objectsForThisLayer->objectAtIndex(i));
+                        if (level && level->m_levelID == 22) {
+                            insertAt = i + 1;
+                            foundDash = true;
+                            break;
+                        }
                     }
-                } else {
-                    log::error("Could not find vanilla Dash (ID 22); refusing unstable insertion.");
+
+                    if (foundDash) {
+                        if (auto* explorers = GameLevelManager::get()->getMainLevel(kExplorersMainID, false)) {
+                            objectsForThisLayer->insertObject(explorers, insertAt);
+                            log::info("Inserted Explorers after Dash at index {} in a private menu array.", insertAt);
+                        } else {
+                            log::error("GD could not create Explorers main-level slot.");
+                        }
+                    } else {
+                        log::error("Could not find vanilla Dash (ID 22); refusing unstable insertion.");
+                    }
                 }
+            } else {
+                log::error("Could not copy the main-level dynamic object array; leaving vanilla menu untouched.");
+                objectsForThisLayer = dynamicObjects;
             }
         }
 
-        return BoomScrollLayer::create(pages, offset, looped, dynamicObjects, delegate);
+        return BoomScrollLayer::create(pages, offset, looped, objectsForThisLayer, delegate);
     }
 };
 
