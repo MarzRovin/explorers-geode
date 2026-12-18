@@ -4,6 +4,7 @@
 #include <Geode/modify/BoomScrollLayer.hpp>
 #include <Geode/modify/LevelTools.hpp>
 #include <Geode/modify/LocalLevelManager.hpp>
+#include <Geode/modify/LevelSelectLayer.hpp>
 
 using namespace geode::prelude;
 
@@ -110,20 +111,32 @@ class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
         CCArray* pages, int unknown1, bool unknown2, CCArray* levels,
         DynamicScrollDelegate* delegate
     ) {
-        if (delegate && levels && exact_cast<LevelSelectLayer*>(delegate)) {
-            bool alreadyPresent = false;
-            for (int i = 0; i < levels->count(); ++i) {
+        if (delegate && pages && levels && exact_cast<LevelSelectLayer*>(delegate)) {
+            // Work on fresh arrays. The original level array can be reused by GD when
+            // returning from a level; mutating it in-place made its objects outnumber
+            // its freshly-created pages on the next visit.
+            auto* pageCopy = CCArray::create();
+            auto* levelCopy = CCArray::create();
+            for (unsigned int i = 0; i < pages->count(); ++i) pageCopy->addObject(pages->objectAtIndex(i));
+            for (unsigned int i = 0; i < levels->count(); ++i) {
                 auto* level = typeinfo_cast<GJGameLevel*>(levels->objectAtIndex(i));
-                if (level && level->m_levelID == kExplorersID) {
-                    alreadyPresent = true;
+                if (!level || level->m_levelID != kExplorersID) levelCopy->addObject(levels->objectAtIndex(i));
+            }
+
+            unsigned int insertAt = levelCopy->count();
+            bool foundTower = false;
+            for (unsigned int i = 0; i < levelCopy->count(); ++i) {
+                auto* existing = typeinfo_cast<GJGameLevel*>(levelCopy->objectAtIndex(i));
+                if (existing && existing->m_levelID == -2) {
+                    insertAt = i;
+                    foundTower = true;
                     break;
                 }
             }
 
-            // Keep the stock list intact, but place Explorers between Dash and Tower.
-            // Appending it shifts the level/page correspondence at the end of the list.
-            if (!alreadyPresent) {
-                if (auto* explorers = LevelTools::getLevel(kExplorersID, true)) {
+            if (foundTower && insertAt <= pageCopy->count()) {
+                auto* explorers = LevelTools::getLevel(kExplorersID, true);
+                if (explorers) {
                     explorers->m_levelID = kExplorersID;
                     explorers->m_levelName = kExplorersName;
                     explorers->m_creatorName = "MathisCreator";
@@ -134,31 +147,47 @@ class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
                     explorers->m_coins = 3;
                     explorers->m_levelLength = 5;
 
-                    unsigned int insertAt = levels->count();
-                    bool foundTower = false;
-                    for (unsigned int i = 0; i < levels->count(); ++i) {
-                        auto* existing = typeinfo_cast<GJGameLevel*>(levels->objectAtIndex(i));
-                        if (existing && existing->m_levelID == -2) {
-                            insertAt = i;
-                            foundTower = true;
-                            break;
-                        }
-                    }
-
-                    if (foundTower) {
-                        levels->insertObject(explorers, insertAt);
-                        log::info("Inserted Explorers immediately before The Tower at index {}.", insertAt);
-                    }
-                    else {
-                        log::warn("Could not locate The Tower entry; leaving the stock level order unchanged.");
-                    }
+                    // The dynamic object and its page must be inserted together.
+                    levelCopy->insertObject(explorers, insertAt);
+                    pageCopy->insertObject(CCLayer::create(), insertAt);
+                    log::info("Inserted Explorers and its matching page before The Tower.");
                 }
-                else {
-                    log::error("Could not create Explorers main-level entry.");
+            }
+            else {
+                log::warn("Could not safely locate the Tower/page insertion point; leaving stock pages unchanged.");
+            }
+
+            return BoomScrollLayer::create(pageCopy, unknown1, unknown2, levelCopy, delegate);
+        }
+        return BoomScrollLayer::create(pages, unknown1, unknown2, levels, delegate);
+    }
+};
+
+class $modify(Explorers_LevelSelectLayer, LevelSelectLayer) {
+    void onPlay(CCObject* sender) {
+        if (m_scrollLayer && m_scrollLayer->m_dynamicObjects &&
+            m_scrollLayer->m_page >= 0 &&
+            m_scrollLayer->m_page < static_cast<int>(m_scrollLayer->m_dynamicObjects->count())) {
+            auto* level = typeinfo_cast<GJGameLevel*>(
+                m_scrollLayer->m_dynamicObjects->objectAtIndex(m_scrollLayer->m_page)
+            );
+            if (level && level->m_levelID == kExplorersID) {
+                if (level->m_levelString.empty()) {
+                    auto cached = readCachedLevel();
+                    if (!cached.empty()) level->m_levelString = cached;
+                }
+                if (level->m_levelString.empty()) {
+                    FLAlertLayer::create(
+                        "Explorers isn't loaded",
+                        "The level data hasn't downloaded yet. Check your connection and try again.",
+                        "OK"
+                    )->show();
+                    log::warn("Blocked launch: Explorers has no loaded or cached level data.");
+                    return;
                 }
             }
         }
-        return BoomScrollLayer::create(pages, unknown1, unknown2, levels, delegate);
+        LevelSelectLayer::onPlay(sender);
     }
 };
 
