@@ -10,7 +10,7 @@
   "name": "Explorers",
   "version": "v0.1.0",
   "developer": "MarzRovin",
-  "description": "Adds a custom link to MathisCreator's Explorers using Geometry Dash's native online level page.",
+  "description": "Adds a RobTop-style main-level card for MathisCreator's Explorers that downloads the online level and launches gameplay directly.",
   "tags": [
     "content",
     "interface",
