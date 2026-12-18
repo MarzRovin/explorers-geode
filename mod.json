@@ -1,0 +1,22 @@
+{
+  "geode": "5.11.2",
+  "gd": {
+    "win": "2.2081",
+    "android": "2.2081",
+    "mac": "2.2081",
+    "ios": "2.2081"
+  },
+  "id": "marzrovin.explorers",
+  "name": "Explorers",
+  "version": "v0.1.0",
+  "developer": "MarzRovin",
+  "description": "Adds MathisCreator's Explorers as a main-level-style entry.",
+  "tags": [
+    "content",
+    "interface",
+    "online"
+  ],
+  "links": {
+    "source": "https://github.com/MarzRovin/explorers-geode"
+  }
+}
