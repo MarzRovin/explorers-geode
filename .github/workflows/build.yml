@@ -25,8 +25,10 @@ jobs:
             bash -euc '
               echo "GEODE_SDK=$GEODE_SDK"
               git clone --depth 1 --branch v5.11.2 https://github.com/geode-sdk/geode.git "$GEODE_SDK"
-              git clone --depth 1 --branch ios https://github.com/geode-sdk/bindings.git "$GEODE_BINDINGS_REPO_PATH"
+              git clone --depth 1 https://github.com/geode-sdk/bindings.git "$GEODE_BINDINGS_REPO_PATH"
               touch "$GEODE_BINDINGS_REPO_PATH/.pull-latest-promise"
+              # The iOS toolchain does not ship FMOD headers; this mod does not use FMOD bindings.
+              sed -i "/#include <FMOD.bro>/d" "$GEODE_BINDINGS_REPO_PATH/bindings/2.2081/Entry.bro"
 
               mkdir -p "$GEODE_SDK/bin/5.11.2"
               curl -fL https://github.com/geode-sdk/geode/releases/download/v5.11.2/geode-v5.11.2-ios.zip -o /tmp/geode-ios.zip
