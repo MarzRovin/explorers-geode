@@ -36,6 +36,8 @@ void cacheLevel(GJGameLevel* level) {
     log::info("Cached online Explorers level {} in mod save storage.", kExplorersID);
 }
 
+bool g_downloadInProgress = false;
+
 class ExplorersDownloadDelegate final : public LevelDownloadDelegate {
 public:
     void levelDownloadFinished(GJGameLevel* level) override {
@@ -55,7 +57,6 @@ public:
 };
 
 ExplorersDownloadDelegate g_downloadDelegate;
-bool g_downloadInProgress = false;
 
 void requestExplorersDownload() {
     auto* manager = GameLevelManager::get();
