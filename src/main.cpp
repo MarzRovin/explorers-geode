@@ -37,6 +37,7 @@ void cacheLevel(GJGameLevel* level) {
 }
 
 bool g_downloadInProgress = false;
+CCLayer* g_downloadLayer = nullptr;
 LoadingCircle* g_downloadLoading = nullptr;
 CCLabelBMFont* g_downloadStatus = nullptr;
 
@@ -45,10 +46,14 @@ void showDownloadStatus() {
     auto* scene = CCDirector::sharedDirector()->getRunningScene();
     if (!scene) return;
 
-    // Geometry Dash's native spinner, accompanied by an explicit status.
+    // LoadingCircle expects a CCLayer parent; keep both native UI elements
+    // together so they can be removed cleanly when the request completes.
+    g_downloadLayer = CCLayer::create();
+    scene->addChild(g_downloadLayer, 10000);
+
     g_downloadLoading = LoadingCircle::create();
     if (g_downloadLoading) {
-        g_downloadLoading->setParentLayer(scene);
+        g_downloadLoading->setParentLayer(g_downloadLayer);
         g_downloadLoading->show();
     }
 
@@ -57,7 +62,7 @@ void showDownloadStatus() {
     if (g_downloadStatus) {
         g_downloadStatus->setScale(0.5f);
         g_downloadStatus->setPosition({size.width / 2.f, size.height / 2.f - 42.f});
-        scene->addChild(g_downloadStatus, 10000);
+        g_downloadLayer->addChild(g_downloadStatus);
     }
 }
 
@@ -69,6 +74,10 @@ void hideDownloadStatus() {
     if (g_downloadStatus) {
         g_downloadStatus->removeFromParentAndCleanup(true);
         g_downloadStatus = nullptr;
+    }
+    if (g_downloadLayer) {
+        g_downloadLayer->removeFromParentAndCleanup(true);
+        g_downloadLayer = nullptr;
     }
 }
 
@@ -84,9 +93,6 @@ bool registerDownloadedLevel(GJGameLevel* level) {
         return false;
     }
 
-    if (!manager->m_onlineLevels) {
-        manager->m_onlineLevels = CCDictionary::create();
-    }
     if (!manager->m_onlineLevels) {
         log::error("Cannot register Explorers: online-level dictionary could not be created.");
         return false;
