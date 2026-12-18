@@ -38,16 +38,10 @@ void cacheLevel(GJGameLevel* level) {
 
 bool g_downloadInProgress = false;
 CCLayer* g_downloadLayer = nullptr;
-geode::ProgressBar* g_downloadProgress = nullptr;
-CCLabelBMFont* g_downloadStatus = nullptr;
 
-// Geometry Dash's slider-style progress bar, animated as an indeterminate
-// activity bar because LevelDownloadDelegate does not expose byte percentages.
+// Use Geode's loading-circle artwork instead of displaying a fabricated
+// percentage/progress animation for a download with no exposed byte progress.
 class ExplorersDownloadStatusLayer final : public CCLayer {
-    geode::ProgressBar* m_progress = nullptr;
-    float m_value = 12.f;
-    bool m_forward = true;
-
     bool init() {
         if (!CCLayer::init()) return false;
 
@@ -55,35 +49,17 @@ class ExplorersDownloadStatusLayer final : public CCLayer {
         auto* label = CCLabelBMFont::create("Downloading Explorers...", "bigFont.fnt");
         if (label) {
             label->setScale(0.5f);
-            label->setPosition({size.width / 2.f, size.height / 2.f + 8.f});
+            label->setPosition({size.width / 2.f, size.height / 2.f + 24.f});
             this->addChild(label);
         }
 
-        m_progress = geode::ProgressBar::create(geode::ProgressBarStyle::Slider);
-        if (m_progress) {
-            m_progress->setScale(1.25f);
-            m_progress->setPosition({size.width / 2.f, size.height / 2.f - 18.f});
-            m_progress->updateProgress(m_value);
-            this->addChild(m_progress);
+        auto* spinner = createLoadingCircle(36.f);
+        if (spinner) {
+            spinner->setPosition({size.width / 2.f, size.height / 2.f - 12.f});
+            this->addChild(spinner);
         }
 
-        this->scheduleUpdate();
         return true;
-    }
-
-    void update(float dt) override {
-        if (!m_progress) return;
-
-        m_value += (m_forward ? 42.f : -42.f) * dt;
-        if (m_value >= 88.f) {
-            m_value = 88.f;
-            m_forward = false;
-        }
-        else if (m_value <= 12.f) {
-            m_value = 12.f;
-            m_forward = true;
-        }
-        m_progress->updateProgress(m_value);
     }
 
 public:
@@ -97,7 +73,6 @@ public:
         return nullptr;
     }
 };
-
 void showDownloadStatus() {
     if (g_downloadLayer) return;
     auto* scene = CCDirector::sharedDirector()->getRunningScene();
