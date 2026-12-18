@@ -30,7 +30,7 @@ void cacheLevel(GJGameLevel* level) {
         return;
     }
     if (auto err = file::writeString(cachedLevelPath(), level->m_levelString).err()) {
-        log::error("Could not persist Explorers level: {}", err->message);
+        log::error("Could not persist Explorers level: {}", *err);
         return;
     }
     log::info("Cached online Explorers level {} in mod save storage.", kExplorersID);
@@ -148,7 +148,7 @@ class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
             auto updated = createListingIDs(ids);
             if (updated != current) {
                 if (auto err = file::writeString(listPath, updated).err()) {
-                    log::error("Could not update main-level list: {}", err->message);
+                    log::error("Could not update main-level list: {}", *err);
                 }
             }
 
