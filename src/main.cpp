@@ -193,9 +193,18 @@ class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
         CCArray* objectsForThisLayer = dynamicObjects;
 
         if (dynamicObjects && typeinfo_cast<LevelSelectLayer*>(delegate)) {
-            objectsForThisLayer = CCArray::createWithArray(dynamicObjects);
+            // createWithArray() blindly retains each entry. Some vanilla
+            // selector transitions can leave null slots in this array, which
+            // makes that helper crash in CCObject::retain. Copy only live
+            // objects while preserving their original order.
+            objectsForThisLayer = CCArray::create();
 
             if (objectsForThisLayer) {
+                for (unsigned int i = 0; i < dynamicObjects->count(); ++i) {
+                    auto* object = dynamicObjects->objectAtIndex(i);
+                    if (object) objectsForThisLayer->addObject(object);
+                }
+
                 bool alreadyPresent = false;
                 for (auto* object : CCArrayExt<GJGameLevel*>(objectsForThisLayer)) {
                     if (object && object->m_levelID == kExplorersMainID) {
