@@ -199,88 +199,97 @@ void ensureResourcePaths() {
 }
 } // namespace
 
-class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
-    static BoomScrollLayer* create(
-        CCArray* pages, int unknown1, bool unknown2, CCArray* levels,
-        DynamicScrollDelegate* delegate
-    ) {
-        if (delegate && levels && exact_cast<LevelSelectLayer*>(delegate)) {
-            // LevelSelectLayer's pages are visual/background layers, not a one-to-one
-            // list of level cards. The dynamicObjects array is the level-card list.
-            // Copy it (so returning from gameplay cannot accumulate duplicates), then
-            // insert Explorers there only, as Main-Levels-Config does.
-            auto* levelCopy = CCArray::create();
-            bool alreadyPresent = false;
+class $modify(Explorers_LevelSelectLayer, LevelSelectLayer) {
+    bool init(int p0) {
+        if (!LevelSelectLayer::init(p0)) return false;
+
+        // Insert only after vanilla has initialized the scroll layer and its
+        // recycled pages. Replacing the array during BoomScrollLayer::create
+        // can leave the page nodes and their source list out of sync.
+        auto* scroll = m_scrollLayer;
+        auto* levels = scroll ? scroll->m_dynamicObjects : nullptr;
+        if (!scroll || !levels) return true;
+
+        bool alreadyPresent = false;
+        for (unsigned int i = 0; i < levels->count(); ++i) {
+            auto* existing = typeinfo_cast<GJGameLevel*>(levels->objectAtIndex(i));
+            if (existing && existing->m_levelID == kExplorersID) {
+                alreadyPresent = true;
+                break;
+            }
+        }
+
+        if (!alreadyPresent) {
+            unsigned int insertAt = levels->count();
+            bool foundAnchor = false;
+
             for (unsigned int i = 0; i < levels->count(); ++i) {
-                auto* level = typeinfo_cast<GJGameLevel*>(levels->objectAtIndex(i));
-                if (level && level->m_levelID == kExplorersID) {
-                    if (!alreadyPresent) {
-                        levelCopy->addObject(level);
-                        alreadyPresent = true;
-                    }
-                }
-                else {
-                    levelCopy->addObject(levels->objectAtIndex(i));
+                auto* existing = typeinfo_cast<GJGameLevel*>(levels->objectAtIndex(i));
+                if (existing && existing->m_levelID == -2) {
+                    insertAt = i;
+                    foundAnchor = true;
+                    break;
                 }
             }
 
-            if (!alreadyPresent) {
-                unsigned int insertAt = levelCopy->count();
-                bool foundAnchor = false;
-
-                // Preferred position: immediately before The Tower (-2).
-                for (unsigned int i = 0; i < levelCopy->count(); ++i) {
-                    auto* existing = typeinfo_cast<GJGameLevel*>(levelCopy->objectAtIndex(i));
-                    if (existing && existing->m_levelID == -2) {
-                        insertAt = i;
+            if (!foundAnchor) {
+                for (unsigned int i = 0; i < levels->count(); ++i) {
+                    auto* existing = typeinfo_cast<GJGameLevel*>(levels->objectAtIndex(i));
+                    if (existing && existing->m_levelID == 21) {
+                        insertAt = i + 1;
                         foundAnchor = true;
                         break;
                     }
                 }
-
-                // Some GD builds omit the Tower entry from dynamicObjects. In that
-                // case, place Explorers directly after Dash (main level ID 21)
-                // instead of silently omitting it from the menu.
-                if (!foundAnchor) {
-                    for (unsigned int i = 0; i < levelCopy->count(); ++i) {
-                        auto* existing = typeinfo_cast<GJGameLevel*>(levelCopy->objectAtIndex(i));
-                        if (existing && existing->m_levelID == 21) {
-                            insertAt = i + 1;
-                            foundAnchor = true;
-                            break;
-                        }
-                    }
-                }
-
-                if (foundAnchor) {
-                    // Menu-only placeholder. It is never launched: onPlay swaps it
-                    // for the canonical online object once the download is available.
-                    auto* explorers = GJGameLevel::create();
-                    if (explorers) {
-                        explorers->m_levelID = kExplorersID;
-                        explorers->m_levelName = kExplorersName;
-                        explorers->m_creatorName = "MathisCreator";
-                        explorers->m_levelType = GJLevelType::Main;
-                        explorers->m_difficulty = GJDifficulty::Demon;
-                        explorers->m_demon = 1;
-                        explorers->m_stars = 10;
-                        explorers->m_coins = 3;
-                        explorers->m_levelLength = 5;
-                        levelCopy->insertObject(explorers, insertAt);
-                        log::info("Inserted menu placeholder for Explorers at index {}.", insertAt);
-                    }
-                }
-                else {
-                    log::error("Could not find Tower (-2) or Dash (21) in dynamicObjects; Explorers was not inserted.");
-                }
             }
 
-            return BoomScrollLayer::create(pages, unknown1, unknown2, levelCopy, delegate);
+            if (foundAnchor) {
+                auto* explorers = GJGameLevel::create();
+                if (explorers) {
+                    explorers->m_levelID = kExplorersID;
+                    explorers->m_levelName = kExplorersName;
+                    explorers->m_creatorName = "MathisCreator";
+                    explorers->m_levelType = GJLevelType::Main;
+                    explorers->m_difficulty = GJDifficulty::Demon;
+                    explorers->m_demon = 1;
+                    explorers->m_stars = 10;
+                    explorers->m_coins = 3;
+                    explorers->m_levelLength = 5;
+
+                    const unsigned int oldIndex =
+                        static_cast<unsigned int>(scroll->getRelativePageForNum(scroll->m_page));
+                    levels->insertObject(explorers, insertAt);
+
+                    if (oldIndex >= insertAt) {
+                        scroll->m_page += 1;
+                        scroll->instantMoveToPage(scroll->m_page);
+                    }
+
+                    scroll->updateDots(0.f);
+
+                    // BoomScrollLayer recycles its page nodes. Repaint the
+                    // visible neighbourhood against the updated object list.
+                    for (int pageIndex = scroll->m_page - 1;
+                         pageIndex <= scroll->m_page + 1; ++pageIndex) {
+                        auto* page = scroll->getPage(pageIndex);
+                        const int objectIndex = scroll->getRelativePageForNum(pageIndex);
+                        if (page && objectIndex >= 0 &&
+                            static_cast<unsigned int>(objectIndex) < levels->count()) {
+                            this->updatePageWithObject(page, levels->objectAtIndex(objectIndex));
+                        }
+                    }
+
+                    log::info("Inserted Explorers into initialized main-level list at index {}.", insertAt);
+                }
+            }
+            else {
+                log::error("Could not find Tower (-2) or Dash (21); Explorers was not inserted.");
+            }
         }
-        return BoomScrollLayer::create(pages, unknown1, unknown2, levels, delegate);
+
+        return true;
     }
-};
-class $modify(Explorers_LevelSelectLayer, LevelSelectLayer) {
+
     void updatePageWithObject(CCObject* pageObject, CCObject* levelObject) {
         auto* level = typeinfo_cast<GJGameLevel*>(levelObject);
         if (level && level->m_levelID == kExplorersID) {
