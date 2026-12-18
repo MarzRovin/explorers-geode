@@ -25,7 +25,7 @@ jobs:
             bash -euc '
               echo "GEODE_SDK=$GEODE_SDK"
               git clone --depth 1 --branch v5.11.2 https://github.com/geode-sdk/geode.git "$GEODE_SDK"
-              git clone --depth 1 https://github.com/geode-sdk/bindings.git "$GEODE_BINDINGS_REPO_PATH"
+              git clone --depth 1 --branch ios https://github.com/geode-sdk/bindings.git "$GEODE_BINDINGS_REPO_PATH"
               touch "$GEODE_BINDINGS_REPO_PATH/.pull-latest-promise"
 
               mkdir -p "$GEODE_SDK/bin/5.11.2"
