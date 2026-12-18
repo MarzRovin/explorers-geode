@@ -81,6 +81,7 @@ class $modify(Explorers_LevelTools, LevelTools) {
         if (!noString) {
             level->m_levelString = LocalLevelManager::sharedState()->getMainLevelString(kExplorersID);
         }
+        level->m_levelNotDownloaded = level->m_levelString.empty();
         return level;
     }
 
