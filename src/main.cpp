@@ -119,7 +119,7 @@ GJGameLevel* makeExplorersMainLevel(int id, bool noString) {
     auto* level = GJGameLevel::create();
     if (!level) return nullptr;
 
-    auto* metadata = g_explorersMetadata.data();
+    GJGameLevel* metadata = g_explorersMetadata;
     if (!metadata) {
         // Rehydrate the original online record after an app restart. GD keeps
         // downloaded online levels in this dictionary under getLevelKey(id).
