@@ -163,7 +163,7 @@ class $modify(Explorers_LevelSelectLayer, LevelSelectLayer) {
                 }
                 // Replace only the selected placeholder immediately before the
                 // original launch handler runs, preserving online save/coin identity.
-                m_scrollLayer->m_dynamicObjects->replaceObjectAtIndex(online, m_scrollLayer->m_page);
+                m_scrollLayer->m_dynamicObjects->replaceObjectAtIndex(m_scrollLayer->m_page, online);
             }
         }
         LevelSelectLayer::onPlay(sender);
