@@ -1,0 +1,12 @@
+# Build output
+build/
+build-*/
+cmake-build-*/
+*.geode
+
+# IDE / local state
+.vscode/
+.idea/
+.vs/
+.cache/
+.DS_Store
