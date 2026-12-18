@@ -1,0 +1,54 @@
+name: Build Explorers
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    name: iOS (Geode cross-compile)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build iOS
+        run: |
+          docker run --rm \
+            --volume "$GITHUB_WORKSPACE:/code" \
+            --workdir /code \
+            --env GEODE_BINDINGS_REPO_PATH=/bindings \
+            ghcr.io/geode-sdk/tools:ios-latest \
+            bash -euc '
+              git clone --depth 1 --branch v5.11.2 https://github.com/geode-sdk/geode.git "$GEODE_SDK"
+              git clone --depth 1 https://github.com/geode-sdk/bindings.git "$GEODE_BINDINGS_REPO_PATH"
+              touch "$GEODE_BINDINGS_REPO_PATH/.pull-latest-promise"
+
+              mkdir -p "$GEODE_SDK/bin/5.11.2"
+              curl -fL https://github.com/geode-sdk/geode/releases/download/v5.11.2/geode-v5.11.2-ios.zip -o /tmp/geode-ios.zip
+              mkdir -p /tmp/geode-ios
+              unzip -q /tmp/geode-ios.zip -d /tmp/geode-ios
+              loader="$(find /tmp/geode-ios -type f -name Geode.ios.dylib -print -quit)"
+              if [ -z "$loader" ]; then
+                echo "::error::Geode.ios.dylib missing from loader archive"
+                exit 1
+              fi
+              cp "$loader" "$GEODE_SDK/bin/5.11.2/Geode.ios.dylib"
+              build ios
+            '
+
+      - name: Collect package
+        shell: bash
+        run: |
+          mkdir -p output
+          find build-ios -type f -name '*.geode' -exec cp {} output/ \;
+          test -n "$(find output -maxdepth 1 -type f -name '*.geode' -print -quit)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Explorers-iOS
+          path: output/*.geode
+          if-no-files-found: error
