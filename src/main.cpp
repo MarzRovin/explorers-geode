@@ -34,7 +34,12 @@ GJGameLevel* cachedExplorersLevel() {
     auto* object = manager->m_onlineLevels->objectForKey(
         manager->getLevelKey(kExplorersOnlineID)
     );
-    return typeinfo_cast<GJGameLevel*>(object);
+    auto* level = typeinfo_cast<GJGameLevel*>(object);
+    // Keep the server's original level type. Marking an online level as Main
+    // makes PlayLayer treat it like a built-in RobTop level and can cause
+    // "Load Failed!" even when the downloaded level string is cached.
+    if (level && level->m_levelID == kExplorersOnlineID) return level;
+    return nullptr;
 }
 
 GJGameLevel* makePlaceholderLevel() {
@@ -43,7 +48,6 @@ GJGameLevel* makePlaceholderLevel() {
 
     level->m_levelID = kExplorersOnlineID;
     level->m_levelName = "Explorers";
-    level->m_levelType = GJLevelType::Main;
     return level;
 }
 
@@ -75,8 +79,6 @@ void replaceCardWithDownloadedLevel(GJGameLevel* downloaded) {
 
     // Keep the RobTop main-level card presentation while retaining all the
     // server-provided name, creator, difficulty, stars, coins, song and stats.
-    downloaded->m_levelType = GJLevelType::Main;
-
     auto* scene = CCDirector::sharedDirector()->getRunningScene();
     auto* select = findLevelSelect(scene);
     if (!select || !select->m_scrollLayer ||
