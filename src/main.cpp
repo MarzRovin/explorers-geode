@@ -18,7 +18,7 @@ std::filesystem::path cachedLevelPath() {
 std::string readCachedLevel() {
     auto result = file::readString(cachedLevelPath());
     if (auto err = result.err()) {
-        log::debug("No cached Explorers level yet: {}", err->message);
+        log::debug("No cached Explorers level yet: {}", *err);
         return {};
     }
     return result.unwrapOr("");
