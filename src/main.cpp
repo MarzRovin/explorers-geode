@@ -3,6 +3,7 @@
 #include <sstream>
 #include <Geode/modify/BoomScrollLayer.hpp>
 #include <Geode/modify/LevelSelectLayer.hpp>
+#include <Geode/modify/LevelPage.hpp>
 
 using namespace geode::prelude;
 
@@ -140,33 +141,61 @@ class $modify(Explorers_BoomScrollLayer, BoomScrollLayer) {
     }
 };
 class $modify(Explorers_LevelSelectLayer, LevelSelectLayer) {
-    void onPlay(CCObject* sender) {
-        if (m_scrollLayer && m_scrollLayer->m_dynamicObjects &&
-            m_scrollLayer->m_page >= 0 &&
-            m_scrollLayer->m_page < static_cast<int>(m_scrollLayer->m_dynamicObjects->count())) {
-            auto* level = typeinfo_cast<GJGameLevel*>(
-                m_scrollLayer->m_dynamicObjects->objectAtIndex(m_scrollLayer->m_page)
-            );
-            if (level && level->m_levelID == kExplorersID) {
-                auto* manager = GameLevelManager::get();
-                auto* online = manager && manager->m_onlineLevels
-                    ? typeinfo_cast<GJGameLevel*>(manager->m_onlineLevels->objectForKey(kExplorersID))
-                    : nullptr;
-                if (!online || online->m_levelString.empty()) {
-                    FLAlertLayer::create(
-                        "Explorers isn't loaded",
-                        "The online level hasn't finished downloading. Check your connection and try again.",
-                        "OK"
-                    )->show();
-                    log::warn("Blocked Explorers launch: canonical online object/data unavailable.");
-                    return;
-                }
-                // Replace only the selected placeholder immediately before the
-                // original launch handler runs, preserving online save/coin identity.
-                m_scrollLayer->m_dynamicObjects->replaceObjectAtIndex(m_scrollLayer->m_page, online);
+    void updatePageWithObject(CCObject* pageObject, CCObject* levelObject) {
+        auto* level = typeinfo_cast<GJGameLevel*>(levelObject);
+        if (level && level->m_levelID == kExplorersID) {
+            auto* manager = GameLevelManager::get();
+            auto* online = manager && manager->m_onlineLevels
+                ? typeinfo_cast<GJGameLevel*>(manager->m_onlineLevels->objectForKey(kExplorersID))
+                : nullptr;
+            if (online && !online->m_levelString.empty()) {
+                log::debug("Rendering Explorers page from canonical online level object.");
+                LevelSelectLayer::updatePageWithObject(pageObject, online);
+                return;
             }
         }
-        LevelSelectLayer::onPlay(sender);
+        LevelSelectLayer::updatePageWithObject(pageObject, levelObject);
+    }
+};
+
+class $modify(Explorers_LevelPage, LevelPage) {
+    void onPlay(CCObject* sender) {
+        if (m_level && m_level->m_levelID == kExplorersID) {
+            auto* manager = GameLevelManager::get();
+            auto* online = manager && manager->m_onlineLevels
+                ? typeinfo_cast<GJGameLevel*>(manager->m_onlineLevels->objectForKey(kExplorersID))
+                : nullptr;
+            if (!online || online->m_levelString.empty()) {
+                FLAlertLayer::create(
+                    "Explorers isn't loaded",
+                    "The online level hasn't finished downloading. Check your connection and try again.",
+                    "OK"
+                )->show();
+                log::warn("Blocked Explorers launch: canonical online object/data unavailable.");
+                return;
+            }
+            // LevelPage owns the selected card's actual level pointer. Replace it
+            // here, where the native Play button is handled, not on LevelSelectLayer.
+            if (m_level != online) {
+                this->updateDynamicPage(online);
+                m_level = online;
+            }
+        }
+        LevelPage::onPlay(sender);
+    }
+
+    void onInfo(CCObject* sender) {
+        if (m_level && m_level->m_levelID == kExplorersID) {
+            auto* manager = GameLevelManager::get();
+            auto* online = manager && manager->m_onlineLevels
+                ? typeinfo_cast<GJGameLevel*>(manager->m_onlineLevels->objectForKey(kExplorersID))
+                : nullptr;
+            if (online && !online->m_levelString.empty() && m_level != online) {
+                this->updateDynamicPage(online);
+                m_level = online;
+            }
+        }
+        LevelPage::onInfo(sender);
     }
 };
 
