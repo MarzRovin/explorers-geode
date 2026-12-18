@@ -119,9 +119,21 @@ GJGameLevel* makeExplorersMainLevel(int id, bool noString) {
     auto* level = GJGameLevel::create();
     if (!level) return nullptr;
 
-    if (g_explorersMetadata) {
-        level->copyLevelInfo(g_explorersMetadata);
-        copyExplorersProgress(level, g_explorersMetadata);
+    auto* metadata = g_explorersMetadata.data();
+    if (!metadata) {
+        // Rehydrate the original online record after an app restart. GD keeps
+        // downloaded online levels in this dictionary under getLevelKey(id).
+        auto* manager = GameLevelManager::get();
+        if (manager && manager->m_onlineLevels) {
+            metadata = typeinfo_cast<GJGameLevel*>(
+                manager->m_onlineLevels->objectForKey(manager->getLevelKey(kExplorersOnlineID))
+            );
+        }
+    }
+
+    if (metadata) {
+        level->copyLevelInfo(metadata);
+        copyExplorersProgress(level, metadata);
     } else {
         // Do not invent server metadata before the native download completes.
         level->m_levelName = kExplorersName;
